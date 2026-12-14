@@ -18,6 +18,8 @@ Try **Scrolling text** or **Presets**, or open a local image or GIF under **Imag
 - If the sign is missing, close the phone app, disconnect the sign from any other computer, and unplug and reconnect its USB power with the picker open. On macOS, check **System Settings → Privacy & Security → Bluetooth** for Pixel Sign Studio.
 - If the sign appears but connection fails, copy the exact status and save the **Debug console** log. The log shows whether discovery, opening the Bluetooth link, finding the panel service, or finding the write characteristic failed.
 
+If an uploaded animation only updates part of the panel, try **Presets → Panel test**. Standalone playback should cycle four horizontal color bands that cover all 16 rows. The upload uses full-size frames with a shared palette and a minimum 100 ms per frame, so fast animations can run longer on the sign than in the preview.
+
 ## Animation and video tools
 
 - **3D text** extrudes the text and animates it with Spin, Tilt, or Tumble. Set color, depth, speed, and frame rate before previewing.

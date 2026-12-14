@@ -37,6 +37,28 @@ function status(message, error = false) {
   byId('indicator').className = error ? 'error' : link ? 'connected' : '';
 }
 
+const byteFormat = new Intl.NumberFormat();
+function beginTransfer(countLabel, detailLabel) {
+  const started = performance.now();
+  let lastRender = -Infinity;
+  byId('transfer-count-label').textContent = countLabel;
+  byId('transfer-detail-label').textContent = detailLabel;
+  byId('transfer-count').textContent = '0';
+  byId('transfer-detail').textContent = '—';
+  byId('transfer-elapsed').textContent = '0.0 s';
+  byId('transfer-data').hidden = false;
+
+  return (count, detail, immediate = false) => {
+    const now = performance.now();
+    const seconds = (now - started) / 1000;
+    if (!immediate && now - lastRender < 100) return;
+    lastRender = now;
+    byId('transfer-count').textContent = count;
+    byId('transfer-detail').textContent = typeof detail === 'function' ? detail(seconds) : detail;
+    byId('transfer-elapsed').textContent = `${seconds.toFixed(1)} s`;
+  };
+}
+
 function updateControls() {
   connect.textContent = link ? 'Disconnect' : connecting ? 'Connecting…' : 'Connect sign';
   connect.disabled = connecting || sending;
@@ -287,7 +309,7 @@ byId('export').onclick = async () => {
   const source = animation;
   updateControls();
   try {
-    const { bytes } = await encodeMedia(source.frames, true);
+    const { bytes } = await encodeMedia(source.frames, { forceGif: true });
     downloadFile(bytes, 'image/gif', 'pixel-sign-loop.gif');
     debug(`Exported GIF with ${source.frames.length} frames (${bytes.length} bytes).`);
   } catch (error) {
@@ -394,12 +416,21 @@ send.onclick = async () => {
   if (!link || !animation || sending) return;
   const source = animation;
   const destination = link;
+  let finishTransfer = () => {};
 
   try {
     if (byId('delivery').value === 'live') {
       streaming = source.frames.length > 1;
       sending = !streaming;
       const began = performance.now();
+      const updateTransfer = beginTransfer('Frames sent', 'Average');
+      let framesSent = 0;
+      const showFrames = (immediate = false) => updateTransfer(
+        byteFormat.format(framesSent),
+        seconds => `${(seconds ? framesSent / seconds : 0).toFixed(1)} fps`,
+        immediate
+      );
+      finishTransfer = () => showFrames(true);
       const cadence = 1000 / Math.min(4, fpsChoice() || 4);
       debug(`Live stream rate limit: ${(1000 / cadence).toFixed(0)} fps.`);
       status(streaming ? `Streaming live at up to ${(1000 / cadence).toFixed(0)} fps. Keep the app open.` : 'Sending image…');
@@ -407,6 +438,8 @@ send.onclick = async () => {
       do {
         const beganFrame = performance.now();
         await sendLiveFrame(destination, frameAt(source, beganFrame - began));
+        framesSent++;
+        showFrames();
         if (streaming) await new Promise(resolve => setTimeout(resolve, Math.max(0, cadence - (performance.now() - beganFrame))));
       } while (streaming && link === destination);
       if (link === destination) status(source.frames.length > 1 ? 'Live stream stopped' : 'Image sent');
@@ -414,16 +447,33 @@ send.onclick = async () => {
       sending = true;
       updateControls();
       status('Preparing upload…');
-      const { bytes, animated } = await encodeMedia(source.frames);
-      debug(`Sending ${animated ? 'GIF' : 'PNG'} with ${bytes.length} bytes.`);
-      await uploadMedia(destination, bytes, animated, fraction => {
-        status(fraction === 1 ? 'Waiting for the sign to confirm…' : `Uploading… ${Math.round(fraction * 100)}%`);
-      }, message => debug(message));
-      status('Upload confirmed by the sign');
+      const updateTransfer = beginTransfer('BLE bytes', 'Windows acknowledged');
+      let written = 0, total = 0, confirmed = 0, windows = 0;
+      const showUpload = (immediate = false) => updateTransfer(
+        total ? `${byteFormat.format(written)} / ${byteFormat.format(total)}` : '0',
+        windows ? `${confirmed} / ${windows}` : '—',
+        immediate
+      );
+      finishTransfer = () => showUpload(true);
+      const { bytes, animated, duration } = await encodeMedia(source.frames, { forPanel: true });
+      const timing = animated ? ` · ${source.frames.length} frames · ${(duration / 1000).toFixed(2)} s` : '';
+      debug(`Sending ${animated ? 'GIF with shared palette' : 'PNG'} · 64 × 16 · ${bytes.length} bytes${timing}.`);
+      await uploadMedia(destination, bytes, animated, (done, count) => {
+        confirmed = done;
+        windows = count;
+        showUpload(true);
+        status(done === count ? 'Waiting for the sign to confirm…' : 'Uploading…');
+      }, message => debug(message), (sent, size) => {
+        written = sent;
+        total = size;
+        showUpload();
+      });
+      status(`Upload confirmed by the sign${timing}${animated && duration > source.duration + 10 ? ' · slowed for the panel' : ''}`);
     }
   } catch (error) {
     status(error.message || 'Bluetooth transfer failed.', true);
   } finally {
+    finishTransfer();
     streaming = sending = false;
     updateControls();
   }

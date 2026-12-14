@@ -75,7 +75,7 @@ export async function connectSign(onDisconnect, onSelected, onStage = () => {}) 
   }
 }
 
-async function writeChunks(writer, bytes, live = false) {
+async function writeChunks(writer, bytes, live = false, onWrite = () => {}) {
   const withResponse = writer.properties.write && (!live || !writer.properties.writeWithoutResponse);
   // Chromium does not expose the negotiated MTU. Small upload writes also work on 23-byte links.
   const chunkSize = live ? 244 : 20;
@@ -84,8 +84,9 @@ async function writeChunks(writer, bytes, live = false) {
     if (withResponse) await writer.writeValueWithResponse(chunk);
     else {
       await writer.writeValueWithoutResponse(chunk);
-      if (live || offset % (chunkSize * 4) === 0) await sleep(live ? 9 : 8);
     }
+    onWrite(chunk.length);
+    if (!withResponse) await sleep(live ? 9 : 8);
   }
 }
 
@@ -98,7 +99,7 @@ export function sendLiveFrame(link, rgba) {
   return writeChunks(link.writer, packet, true);
 }
 
-export async function uploadMedia(link, bytes, animated, progress, trace = () => {}) {
+export async function uploadMedia(link, bytes, animated, progress, trace = () => {}, onWrite = () => {}) {
   const notification = await link.service.getCharacteristic(notifyId);
   let acknowledged = false;
   let completed = false;
@@ -123,12 +124,18 @@ export async function uploadMedia(link, bytes, animated, progress, trace = () =>
   try {
     await notification.startNotifications();
     const windows = makeUploadWindows(bytes, animated);
+    const total = windows.reduce((sum, packet) => sum + packet.length, 0);
+    let written = 0;
+    progress(0, windows.length);
     for (const [index, packet] of windows.entries()) {
       acknowledged = false;
       trace(`Writing upload window ${index + 1}/${windows.length} (${packet.length} bytes).`);
-      await writeChunks(link.writer, packet);
+      await writeChunks(link.writer, packet, false, count => {
+        written += count;
+        onWrite(written, total);
+      });
       await waitFor(() => acknowledged);
-      progress((index + 1) / windows.length);
+      progress(index + 1, windows.length);
     }
     await waitFor(() => completed);
   } finally {

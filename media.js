@@ -6,7 +6,7 @@ export const HEIGHT = 16;
 const surface = document.createElement('canvas');
 surface.width = WIDTH;
 surface.height = HEIGHT;
-const ctx = surface.getContext('2d', { willReadFrequently: true });
+const ctx = surface.getContext('2d', { alpha: false, willReadFrequently: true });
 
 export function frame(draw) {
   ctx.fillStyle = '#000';
@@ -33,6 +33,19 @@ export function textAnimation(text, color, speed) {
 }
 
 export function presetAnimation(preset, speed) {
+  if (preset === 'Panel test') {
+    const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffffff'];
+    const frames = [0, 1, 2, 3].map(shift => ({
+      rgba: frame(context => {
+        for (let band = 0; band < 4; band++) {
+          context.fillStyle = colors[(band + shift) % colors.length];
+          context.fillRect(0, band * 4, WIDTH, 4);
+        }
+      }),
+      delay: 500
+    }));
+    return { frames, thumbnail: frames[0].rgba };
+  }
   const count = 36;
   const frames = Array.from({ length: count }, (_, index) => {
     const phase = index / count * Math.PI * 2;
@@ -111,7 +124,22 @@ export async function importMedia(file, method) {
   });
 }
 
-export async function encodeMedia(frames, forceGif = false) {
+function uploadPalette(frames) {
+  const pixelsPerFrame = WIDTH * HEIGHT;
+  const stride = 4;
+  const sample = new Uint8Array(frames.length * pixelsPerFrame / stride * 4);
+  let offset = 0;
+  for (const [index, { rgba }] of frames.entries()) {
+    for (let pixel = index % stride; pixel < pixelsPerFrame; pixel += stride) {
+      sample.set(rgba.subarray(pixel * 4, pixel * 4 + 4), offset);
+      offset += 4;
+    }
+  }
+  // GIF background index 0 is also the clear color on simple firmware decoders.
+  return [[0, 0, 0], ...quantize(sample, 255)];
+}
+
+export async function encodeMedia(frames, { forceGif = false, forPanel = false } = {}) {
   if (frames.length === 1 && !forceGif) {
     ctx.putImageData(new ImageData(frames[0].rgba, WIDTH, HEIGHT), 0, 0);
     const blob = await new Promise(resolve => surface.toBlob(resolve, 'image/png'));
@@ -119,15 +147,22 @@ export async function encodeMedia(frames, forceGif = false) {
     return { bytes: new Uint8Array(await blob.arrayBuffer()), animated: false };
   }
   const encoder = GIFEncoder();
+  const sharedPalette = forPanel ? uploadPalette(frames) : undefined;
+  const minimumDelay = forPanel ? 100 : 20;
   let elapsed = 0;
   let encodedTime = 0;
-  for (const { rgba, delay } of frames) {
-    elapsed += delay;
-    const gifDelay = Math.max(20, Math.round(elapsed / 10) * 10 - encodedTime);
+  for (const [index, { rgba, delay }] of frames.entries()) {
+    elapsed += Math.max(minimumDelay, delay);
+    const gifDelay = Math.round(elapsed / 10) * 10 - encodedTime;
     encodedTime += gifDelay;
-    const palette = quantize(rgba, 64);
-    encoder.writeFrame(applyPalette(rgba, palette), WIDTH, HEIGHT, { palette, delay: gifDelay, repeat: 0 });
+    const palette = sharedPalette || quantize(rgba, 64);
+    encoder.writeFrame(applyPalette(rgba, palette), WIDTH, HEIGHT, {
+      palette: forPanel && index > 0 ? undefined : palette,
+      delay: gifDelay,
+      repeat: 0,
+      dispose: 1
+    });
   }
   encoder.finish();
-  return { bytes: encoder.bytes(), animated: true };
+  return { bytes: encoder.bytes(), animated: true, duration: encodedTime };
 }

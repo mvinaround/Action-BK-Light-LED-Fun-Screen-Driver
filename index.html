@@ -50,7 +50,7 @@
         </div>
         <div id="preset-panel" hidden>
           <label for="preset">Animation</label>
-          <select id="preset"><option>Aurora</option><option>Rainbow sweep</option><option>Heartbeat</option></select>
+          <select id="preset"><option>Aurora</option><option>Rainbow sweep</option><option>Heartbeat</option><option>Panel test</option></select>
         </div>
         <div id="file-panel" hidden>
           <label for="file">Image or animated GIF</label>
@@ -89,7 +89,14 @@
         <select id="delivery"><option value="upload">Upload for standalone playback</option><option value="live">Stream live from this app</option></select>
       </aside>
     </div>
-    <footer><span id="indicator" aria-hidden="true"></span><strong>Sign</strong><span id="status" role="status">Not connected</span></footer>
+    <footer>
+      <div class="sign-status"><span id="indicator" aria-hidden="true"></span><strong>Sign</strong><span id="status" role="status">Not connected</span></div>
+      <dl id="transfer-data" class="transfer-data" aria-label="Transfer data" hidden>
+        <div><dt id="transfer-count-label">BLE bytes</dt><dd id="transfer-count">—</dd></div>
+        <div><dt id="transfer-detail-label">Acknowledged</dt><dd id="transfer-detail">—</dd></div>
+        <div><dt>Elapsed</dt><dd id="transfer-elapsed">—</dd></div>
+      </dl>
+    </footer>
   </main>
   <dialog id="debug-dialog" aria-labelledby="debug-title">
     <div class="debug-header"><h2 id="debug-title">Debug console</h2><button id="close-debug">Close</button></div>

@@ -35,7 +35,7 @@ input[type=range] { width:100%; margin:0; accent-color:var(--green); }
 .speed-label { display:flex; align-items:baseline; justify-content:space-between; margin-top:13px; }
 output, small, .range-labels { color:var(--muted); font-size:13px; }
 .range-labels { display:flex; justify-content:space-between; margin-bottom:13px; }
-footer { display:flex; align-items:baseline; gap:9px; border-top: 1px solid var(--line); padding:13px 0; font-size:14px; }
+footer { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:10px 24px; border-top: 1px solid var(--line); padding:13px 0; font-size:14px; }
 #indicator { flex:none; width:9px; height:9px; background:#8a8b86; border-radius:50%; }
 #indicator.connected { background:#28a34b; }
 #indicator.error { background:#bf5336; }
@@ -62,3 +62,9 @@ dialog li button { width:100%; text-align:left; margin-bottom:5px; }
 .debug-actions { margin-top:12px; }
 #debug-log { min-height:130px; max-height:45vh; overflow:auto; background:#17251c; color:#e4faeb; border-radius:8px; padding:14px; white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.6 ui-monospace, monospace; }
 @media (max-width: 430px) { .connect-row button { padding-inline:10px; } }
+
+.sign-status { display:flex; align-items:baseline; gap:9px; }
+.transfer-data { display:flex; gap:8px 18px; flex-wrap:wrap; margin:0; font-variant-numeric:tabular-nums; }
+.transfer-data div { display:flex; gap:6px; white-space:nowrap; }
+.transfer-data dt { color:var(--muted); }
+.transfer-data dd { margin:0; font-weight:650; }
