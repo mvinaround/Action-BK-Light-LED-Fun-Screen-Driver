@@ -97,3 +97,5 @@ dialog li button { width:100%; text-align:left; margin-bottom:5px; }
 .color-settings { border-top:1px solid var(--line); margin-bottom:12px; }
 .color-settings summary { cursor:pointer; padding:9px 0; font-weight:750; }
 .slider-label { display:flex; align-items:baseline; justify-content:space-between; }
+
+#upload-transport-help { display:block; margin-bottom:8px; }

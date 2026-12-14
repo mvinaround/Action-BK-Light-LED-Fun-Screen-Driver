@@ -20,6 +20,8 @@ Try **Scrolling text** or **Presets**, or open a local image or GIF under **Imag
 
 If an uploaded animation only updates part of the panel, try **Presets → Panel test**. Standalone playback should cycle four horizontal color bands that cover all 16 rows. Uploads use full-size frames with a shared palette. If the panel struggles with faster animations, choose **Compatibility (up to 10 fps)** under **Upload timing**. This option lengthens short delays and keeps every frame.
 
+Under **Bluetooth upload speed**, choose **Fast** to send up to 244 bytes per write instead of 20. Both modes wait for the same sign acknowledgments. If Fast fails on your Bluetooth link, reconnect and choose **Compatible**. The status bar shows effective upload throughput. Sending the same animation again reuses its encoded media while it is still open.
+
 ## Compose in layers
 
 Choose **Compose** and load a starting design or start from a blank canvas. Set a solid, two-color gradient, image, or animated background. The background stays below the layer stack. Add up to eight text or logo layers, then change their order, position, size, opacity, and loop motion. Text also has font, weight, independent width and height scaling (25–250%), solid or gradient fill, and outline controls. PNG and WebP logos can retain transparency. Choose **Crisp pixels** for thresholded text and nearest-neighbor image scaling, **Smooth edges** for native smoothing, or **Supersampled** to render at 3× and downsample. All modes preview, export, and send at 64 × 16. The current composition is saved locally in the app on this computer.

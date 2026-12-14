@@ -7,7 +7,7 @@ import { text3dAnimation } from './text3d.js';
 import { debug, downloadFile } from './debug.js';
 import { durationOf, gifFrameDelays, sampleFrames } from './timeline.js';
 import { makeVideoLoop, withVideo } from './video.js';
-import { connectSign, sendLiveFrame, uploadMedia } from './bluetooth.js';
+import { connectSign, sendLiveFrame, uploadMedia, uploadChunkSizes } from './bluetooth.js';
 
 const byId = id => document.getElementById(id);
 const preview = byId('preview').getContext('2d');
@@ -32,6 +32,7 @@ let videoFile;
 let videoDuration;
 let exporting = false;
 let settingsTimer;
+let preparedUpload;
 
 const fpsChoice = () => Number(byId('fps').value) || undefined;
 const compatibilityUpload = () => byId('upload-timing').value === 'compatibility';
@@ -62,7 +63,7 @@ function status(message, error = false) {
 }
 
 const byteFormat = new Intl.NumberFormat();
-function beginTransfer(countLabel, detailLabel) {
+function beginTransfer(countLabel, detailLabel, rate) {
   const started = performance.now();
   let lastRender = -Infinity;
   byId('transfer-count-label').textContent = countLabel;
@@ -70,6 +71,8 @@ function beginTransfer(countLabel, detailLabel) {
   byId('transfer-count').textContent = '0';
   byId('transfer-detail').textContent = '—';
   byId('transfer-elapsed').textContent = '0.0 s';
+  byId('transfer-rate-field').hidden = !rate;
+  byId('transfer-rate').textContent = '—';
   byId('transfer-data').hidden = false;
 
   return (count, detail, immediate = false) => {
@@ -80,6 +83,7 @@ function beginTransfer(countLabel, detailLabel) {
     byId('transfer-count').textContent = count;
     byId('transfer-detail').textContent = typeof detail === 'function' ? detail(seconds) : detail;
     byId('transfer-elapsed').textContent = `${seconds.toFixed(1)} s`;
+    if (rate) byId('transfer-rate').textContent = rate(seconds);
   };
 }
 
@@ -92,7 +96,7 @@ function updateControls() {
   send.disabled = !link || sending || (!streaming && Boolean(shaderScrubPreview)) || (!streaming && (!animation || busyLoading));
   const live = byId('delivery').value === 'live';
   byId('delivery').disabled = sending || streaming;
-  byId('upload-timing').disabled = sending;
+  byId('upload-timing').disabled = byId('upload-transport').disabled = sending;
   byId('upload-timing-field').hidden = live;
   const deliveryRate = byId('delivery-rate');
   deliveryRate.textContent = '';
@@ -250,6 +254,16 @@ for (const id of ['message3d', 'color3d', 'depth3d', 'motion3d']) {
     settingsTimer = setTimeout(refresh, 150);
   });
 }
+const transportPreference = 'pixel-sign-upload-transport';
+const transportControl = byId('upload-transport');
+try {
+  const saved = localStorage.getItem(transportPreference);
+  if (Object.hasOwn(uploadChunkSizes, saved)) transportControl.value = saved;
+} catch {}
+transportControl.onchange = () => {
+  try { localStorage.setItem(transportPreference, transportControl.value); } catch {}
+};
+
 byId('delivery').onchange = byId('upload-timing').onchange = updateControls;
 byId('fps').onchange = () => mode === 'video' ? invalidateVideo() : refresh();
 byId('speed').oninput = () => { byId('speed-value').value = byId('speed').value; };
@@ -463,6 +477,7 @@ send.onclick = async () => {
   const source = animation;
   const destination = link;
   let finishTransfer = () => {};
+  const fastUpload = byId('delivery').value === 'upload' && transportControl.value === 'fast';
 
   try {
     if (byId('delivery').value === 'live') {
@@ -493,31 +508,49 @@ send.onclick = async () => {
       sending = true;
       updateControls();
       status('Preparing upload…');
-      const updateTransfer = beginTransfer('BLE bytes', 'Windows acknowledged');
       let written = 0, total = 0, confirmed = 0, windows = 0;
+      const updateTransfer = beginTransfer('BLE bytes', 'Windows acknowledged', seconds =>
+        written ? `${(written / Math.max(.001, seconds) / 1024).toFixed(1)} KiB/s` : '—'
+      );
       const showUpload = (immediate = false) => updateTransfer(
         total ? `${byteFormat.format(written)} / ${byteFormat.format(total)}` : '0',
         windows ? `${confirmed} / ${windows}` : '—',
         immediate
       );
       finishTransfer = () => showUpload(true);
-      const { bytes, animated, duration } = await encodeMedia(source.frames, { forPanel: true, compatibility: compatibilityUpload() });
+      const compatibility = compatibilityUpload();
+      if (preparedUpload?.frames === source.frames && preparedUpload.compatibility === compatibility) {
+        debug('Reusing the encoded upload.');
+      } else {
+        const payload = await encodeMedia(source.frames, { forPanel: true, compatibility });
+        preparedUpload = { frames: source.frames, compatibility, payload };
+      }
+      const { bytes, animated, duration } = preparedUpload.payload;
+      const transport = fastUpload ? 'fast' : 'compatible';
       const timing = animated ? ` · ${source.frames.length} frames · ${averageRate(source.frames.length, duration)} fps encoded` : '';
-      debug(`Sending ${animated ? 'GIF with shared palette' : 'PNG'} · 64 × 16 · ${bytes.length} bytes${timing}.`);
-      await uploadMedia(destination, bytes, animated, (done, count) => {
-        confirmed = done;
-        windows = count;
-        showUpload(true);
-        status(done === count ? 'Waiting for the sign to confirm…' : 'Uploading…');
-      }, message => debug(message), (sent, size) => {
-        written = sent;
-        total = size;
-        showUpload();
+      debug(`Sending ${animated ? 'GIF with shared palette' : 'PNG'} · 64 × 16 · ${bytes.length} bytes${timing} · up to ${uploadChunkSizes[transport]} bytes per write.`);
+      await uploadMedia(destination, bytes, animated, {
+        transport,
+        progress(done, count) {
+          confirmed = done;
+          windows = count;
+          showUpload(true);
+          status(done === count ? 'Waiting for the sign to confirm…' : 'Uploading…');
+        },
+        trace: message => debug(message),
+        onWrite(sent, size) {
+          written = sent;
+          total = size;
+          showUpload();
+        }
       });
       status(`Upload confirmed by the sign${timing}${animated && duration > source.duration + 10 ? ' · slowed for the panel' : ''}`);
     }
   } catch (error) {
-    status(error.message || 'Bluetooth transfer failed.', true);
+    const message = error.message || 'Bluetooth transfer failed.';
+    status(fastUpload && link === destination
+      ? `${message} For another attempt, reconnect and select Compatible upload speed.`
+      : message, true);
   } finally {
     finishTransfer();
     streaming = sending = false;

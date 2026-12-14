@@ -3,6 +3,7 @@ const writeId = '0000fa02-0000-1000-8000-00805f9b34fb';
 const notifyId = '0000fa03-0000-1000-8000-00805f9b34fb';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const WINDOW_SIZE = 12 * 1024;
+export const uploadChunkSizes = { compatible: 20, fast: 244 };
 
 export function makeUploadWindows(bytes, animated) {
   let crc = -1;
@@ -75,10 +76,9 @@ export async function connectSign(onDisconnect, onSelected, onStage = () => {}) 
   }
 }
 
-async function writeChunks(writer, bytes, live = false, onWrite = () => {}) {
+async function writeChunks(writer, bytes, { live = false, chunkSize = uploadChunkSizes.compatible, onWrite = () => {} } = {}) {
   const withResponse = writer.properties.write && (!live || !writer.properties.writeWithoutResponse);
   // Chromium does not expose the negotiated MTU. Small upload writes also work on 23-byte links.
-  const chunkSize = live ? 244 : 20;
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
     const chunk = bytes.subarray(offset, offset + chunkSize);
     if (withResponse) await writer.writeValueWithResponse(chunk);
@@ -96,10 +96,13 @@ export function sendLiveFrame(link, rgba) {
   for (let pixel = 0; pixel < 1024; pixel++) {
     packet.set(rgba.subarray(pixel * 4, pixel * 4 + 3), 9 + pixel * 3);
   }
-  return writeChunks(link.writer, packet, true);
+  return writeChunks(link.writer, packet, { live: true, chunkSize: 244 });
 }
 
-export async function uploadMedia(link, bytes, animated, progress, trace = () => {}, onWrite = () => {}) {
+export async function uploadMedia(link, bytes, animated, {
+  progress, trace = () => {}, onWrite = () => {}, transport = 'compatible'
+}) {
+  const chunkSize = uploadChunkSizes[transport];
   const notification = await link.service.getCharacteristic(notifyId);
   let acknowledged = false;
   let completed = false;
@@ -130,9 +133,12 @@ export async function uploadMedia(link, bytes, animated, progress, trace = () =>
     for (const [index, packet] of windows.entries()) {
       acknowledged = false;
       trace(`Writing upload window ${index + 1}/${windows.length} (${packet.length} bytes).`);
-      await writeChunks(link.writer, packet, false, count => {
-        written += count;
-        onWrite(written, total);
+      await writeChunks(link.writer, packet, {
+        chunkSize,
+        onWrite: count => {
+          written += count;
+          onWrite(written, total);
+        }
       });
       await waitFor(() => acknowledged);
       progress(index + 1, windows.length);

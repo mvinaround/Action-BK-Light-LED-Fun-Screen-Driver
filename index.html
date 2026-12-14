@@ -195,6 +195,9 @@
         <div id="upload-timing-field">
           <label for="upload-timing">Upload timing</label>
           <select id="upload-timing"><option value="match">Match preview frame rate</option><option value="compatibility">Compatibility (up to 10 fps)</option></select>
+          <label for="upload-transport">Bluetooth upload speed</label>
+          <select id="upload-transport" aria-describedby="upload-transport-help"><option value="compatible">Compatible · 20 bytes per write</option><option value="fast">Fast · up to 244 bytes per write</option></select>
+          <small id="upload-transport-help">Fast mode needs a Bluetooth link that supports larger writes.</small>
         </div>
         <p id="delivery-rate" class="delivery-rate" aria-live="polite"></p>
       </aside>
@@ -204,6 +207,7 @@
       <dl id="transfer-data" class="transfer-data" aria-label="Transfer data" hidden>
         <div><dt id="transfer-count-label">BLE bytes</dt><dd id="transfer-count">—</dd></div>
         <div><dt id="transfer-detail-label">Acknowledged</dt><dd id="transfer-detail">—</dd></div>
+        <div id="transfer-rate-field" hidden><dt>Average rate</dt><dd id="transfer-rate">—</dd></div>
         <div><dt>Elapsed</dt><dd id="transfer-elapsed">—</dd></div>
       </dl>
     </footer>
