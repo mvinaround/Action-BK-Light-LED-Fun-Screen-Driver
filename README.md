@@ -22,7 +22,7 @@ If an uploaded animation only updates part of the panel, try **Presets → Panel
 
 ## Compose in layers
 
-Choose **Compose** and load a starting design or start from a blank canvas. Set a solid, two-color gradient, image, or animated background. The background stays below the layer stack. Add up to eight text or logo layers, then change their order, position, size, opacity, and loop motion. Text also has font, weight, solid or gradient fill, and outline controls. PNG and WebP logos can retain transparency. The current composition is saved locally in the app on this computer.
+Choose **Compose** and load a starting design or start from a blank canvas. Set a solid, two-color gradient, image, or animated background. The background stays below the layer stack. Add up to eight text or logo layers, then change their order, position, size, opacity, and loop motion. Text also has font, weight, solid or gradient fill, and outline controls. PNG and WebP logos can retain transparency. Choose **Crisp pixels** for thresholded text and nearest-neighbor image scaling, **Smooth edges** for native smoothing, or **Supersampled** to render at 3× and downsample. All modes preview, export, and send at 64 × 16. The current composition is saved locally in the app on this computer.
 
 **Presets** includes Sunset drive, Starfield, Equalizer, Pixel rain, and Neon plasma. These effects also work as backgrounds in Compose. Export a still scene as PNG or an animated scene as GIF, or send either directly to the sign.
 

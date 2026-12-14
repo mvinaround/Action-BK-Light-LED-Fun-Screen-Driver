@@ -9,6 +9,17 @@ export const effects = {
 };
 
 const TAU = Math.PI * 2;
+const SAMPLE_SCALE = 3;
+
+function makeSurface(scale, options) {
+  const canvas = document.createElement('canvas');
+  canvas.width = WIDTH * scale;
+  canvas.height = HEIGHT * scale;
+  return canvas.getContext('2d', options);
+}
+const mask = makeSurface(1, { willReadFrequently: true });
+const oversampled = makeSurface(SAMPLE_SCALE, { alpha: false });
+oversampled.scale(SAMPLE_SCALE, SAMPLE_SCALE);
 const wrap = (value, period) => ((value % period) + period) % period;
 
 function gradient(ctx, colors, direction, x, y, width, height) {
@@ -109,13 +120,14 @@ function drawBackground(ctx, background, images, t) {
   ctx.restore();
 }
 
-function drawLayer(ctx, layer, images, time) {
+function drawLayer(ctx, layer, images, time, crisp) {
   if (!layer.visible) return;
   const phase = time * TAU;
   const x = layer.x + (layer.motion === 'Drift' ? Math.round(5 * Math.sin(phase)) : 0);
   const y = layer.y + (layer.motion === 'Bounce' ? Math.round(Math.sin(phase) * 2) : 0);
+  const opacity = layer.opacity / 100 * (layer.motion === 'Pulse' ? .55 + .45 * Math.cos(phase) : 1);
   ctx.save();
-  ctx.globalAlpha = layer.opacity / 100 * (layer.motion === 'Pulse' ? .55 + .45 * Math.cos(phase) : 1);
+  ctx.globalAlpha = opacity;
   if (layer.kind === 'logo') {
     const source = images.get(layer.image);
     if (source) {
@@ -123,20 +135,30 @@ function drawLayer(ctx, layer, images, time) {
       ctx.drawImage(source, Math.round(x - width / 2), Math.round(y - layer.size / 2), width, layer.size);
     }
   } else {
-    ctx.font = `${layer.weight} ${layer.size}px ${layer.font}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const width = Math.max(1, Math.min(64, ctx.measureText(layer.text).width));
-    ctx.fillStyle = layer.fill === 'Gradient'
-      ? gradient(ctx, [layer.a, layer.b], layer.direction, x - width / 2, y - layer.size / 2, width, layer.size)
+    const target = crisp ? mask : ctx;
+    if (crisp) mask.clearRect(0, 0, WIDTH, HEIGHT);
+    target.font = `${layer.weight} ${layer.size}px ${layer.font}`;
+    target.textAlign = 'center';
+    target.textBaseline = 'middle';
+    const width = Math.max(1, Math.min(64, target.measureText(layer.text).width));
+    target.fillStyle = layer.fill === 'Gradient'
+      ? gradient(target, [layer.a, layer.b], layer.direction, x - width / 2, y - layer.size / 2, width, layer.size)
       : layer.a;
     if (layer.outline) {
-      ctx.lineWidth = 2;
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = '#000';
-      ctx.strokeText(layer.text, x, y, 64);
+      target.lineWidth = 2;
+      target.lineJoin = 'round';
+      target.strokeStyle = '#000';
+      target.strokeText(layer.text, x, y, 64);
     }
-    ctx.fillText(layer.text, x, y, 64);
+    target.fillText(layer.text, x, y, 64);
+    if (crisp) {
+      const edges = mask.getImageData(0, 0, WIDTH, HEIGHT);
+      for (let index = 3; index < edges.data.length; index += 4) {
+        edges.data[index] = edges.data[index] >= 128 ? 255 : 0;
+      }
+      mask.putImageData(edges, 0, 0);
+      ctx.drawImage(mask.canvas, 0, 0);
+    }
   }
   ctx.restore();
 }
@@ -150,8 +172,25 @@ export function renderScene(scene, images, speed, fps) {
     const t = index / count;
     return {
       rgba: frame(ctx => {
-        drawBackground(ctx, scene.background, images, t);
-        scene.layers.forEach(layer => drawLayer(ctx, layer, images, t));
+        const crisp = scene.antialias === 'crisp';
+        const useSupersampling = scene.antialias === 'supersampled';
+        const target = useSupersampling ? oversampled : ctx;
+        target.save();
+        if (useSupersampling) {
+          target.fillStyle = '#000';
+          target.fillRect(0, 0, WIDTH, HEIGHT);
+        }
+        target.imageSmoothingEnabled = !crisp;
+        drawBackground(target, scene.background, images, t);
+        scene.layers.forEach(layer => drawLayer(target, layer, images, t, crisp));
+        target.restore();
+        if (useSupersampling) {
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(oversampled.canvas, 0, 0, WIDTH, HEIGHT);
+          ctx.restore();
+        }
       }),
       delay: duration / count
     };

@@ -91,7 +91,10 @@
             </div>
           </details>
           <p id="scene-message" class="scene-message" role="status" hidden></p>
-          <label for="scene-duration">Loop duration (s)</label><input id="scene-duration" type="number" min="1" max="8" step=".5">
+          <div class="field-pair">
+            <div><label for="scene-duration">Loop duration (s)</label><input id="scene-duration" type="number" min="1" max="8" step=".5"></div>
+            <div><label for="scene-aa">Anti-aliasing</label><select id="scene-aa"><option value="crisp">Crisp pixels</option><option value="smooth">Smooth edges</option><option value="supersampled">Supersampled</option></select></div>
+          </div>
         </div>
         <div id="text-panel" hidden>
           <label for="message">Text</label>

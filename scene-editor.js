@@ -15,7 +15,7 @@ function textLayer(text = 'TEXT', overrides = {}) {
 
 function design(name) {
   const background = { style: 'Solid', a: '#000000', b: '#453e88', direction: 'diagonal', strength: 100, image: '' };
-  const scene = { version: 1, duration: 4, background, layers: [] };
+  const scene = { version: 1, duration: 4, antialias: 'smooth', background, layers: [] };
   if (name === 'night') {
     Object.assign(background, { style: 'Sunset drive', a: '#ff782f', b: '#9e24b7', strength: 74 });
     scene.layers.push(textLayer('NIGHT DRIVE', { size: 10, fill: 'Gradient', a: '#fff8d5', b: '#4afff2' }));
@@ -134,6 +134,7 @@ export function createSceneEditor(onChange) {
     for (const id of bgFields) setField(control('bg', id), scene.background[id]);
     for (const id of layerFields) setField(control('layer', id), selected?.[id]);
     byId('scene-duration').value = scene.duration;
+    byId('scene-aa').value = scene.antialias || 'smooth';
     renderStack();
     updateConditions();
   }
@@ -171,6 +172,10 @@ export function createSceneEditor(onChange) {
     const value = event.target.valueAsNumber;
     if (Number.isFinite(value)) scene.duration = Math.max(1, Math.min(8, value));
     event.target.value = scene.duration;
+    changed();
+  };
+  byId('scene-aa').onchange = event => {
+    scene.antialias = event.target.value;
     changed();
   };
   byId('apply-template').onclick = () => {
