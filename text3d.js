@@ -1,3 +1,4 @@
+import { frameTiming } from './timeline.js';
 import { frame, WIDTH, HEIGHT } from './media.js';
 
 function geometry(text, depth) {
@@ -38,7 +39,7 @@ export function text3dAnimation(text, color, depth, motion, speed, fps) {
   const scale = Math.min(1.05, 57 / (width + depth), 14 / (12 + depth * .5));
   const rgb = color.slice(1).match(/../g).map(channel => Number.parseInt(channel, 16));
   const duration = 5600 - speed * 450;
-  const count = Math.max(2, Math.round(duration * fps / 1000));
+  const { count, delay } = frameTiming(duration, fps);
 
   function render(phase) {
     const yaw = motion === 'tilt' ? .48 * Math.sin(phase) : phase;
@@ -78,7 +79,7 @@ export function text3dAnimation(text, color, depth, motion, speed, fps) {
 
   return {
     frames: Array.from({ length: count }, (_, index) => ({
-      rgba: render(index / count * Math.PI * 2), delay: duration / count
+      rgba: render(index / count * Math.PI * 2), delay
     }))
   };
 }

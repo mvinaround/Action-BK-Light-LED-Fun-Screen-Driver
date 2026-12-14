@@ -18,7 +18,7 @@ Try **Scrolling text** or **Presets**, or open a local image or GIF under **Imag
 - If the sign is missing, close the phone app, disconnect the sign from any other computer, and unplug and reconnect its USB power with the picker open. On macOS, check **System Settings → Privacy & Security → Bluetooth** for Pixel Sign Studio.
 - If the sign appears but connection fails, copy the exact status and save the **Debug console** log. The log shows whether discovery, opening the Bluetooth link, finding the panel service, or finding the write characteristic failed.
 
-If an uploaded animation only updates part of the panel, try **Presets → Panel test**. Standalone playback should cycle four horizontal color bands that cover all 16 rows. The upload uses full-size frames with a shared palette and a minimum 100 ms per frame, so fast animations can run longer on the sign than in the preview.
+If an uploaded animation only updates part of the panel, try **Presets → Panel test**. Standalone playback should cycle four horizontal color bands that cover all 16 rows. Uploads use full-size frames with a shared palette. If the panel struggles with faster animations, choose **Compatibility (up to 10 fps)** under **Upload timing**. This option lengthens short delays and keeps every frame.
 
 ## Compose in layers
 
@@ -29,7 +29,7 @@ Choose **Compose** and load a starting design or start from a blank canvas. Set 
 ## Animation and video tools
 
 - **3D text** extrudes the text and animates it with Spin, Tilt, or Tumble. Set color, depth, speed, and frame rate before previewing.
-- **Frame rate** offers automatic timing or a 2–30 fps target for preview and exported/uploaded animations. GIF stores time in centiseconds, and the panel firmware determines actual playback. Live Bluetooth streaming targets up to 4 fps.
+- **Frame rate** offers automatic timing or a 2–30 fps target for preview and exported/uploaded animations. Explicit rates use a fixed frame interval in preview. Standalone uploads match that timing by default and report the encoded GIF rate before sending. GIF timing has 10 ms precision, and the panel firmware determines actual playback. Live Bluetooth streaming targets up to 4 fps and reports the measured send rate.
 - **Video loop** opens local video files supported by the installed Electron build. Select start and end times, Fit, Fill / crop, or Stretch, and Forward, Reverse, or Ping-pong. Choose **Build loop**, then preview, export as a silent GIF, or send. Automatic uses 12 fps for video. Each loop has a 300-frame limit. Try WebM if a video codec is unavailable.
 - **Debug console** shows local, timestamped editor events, Bluetooth connection status, upload acknowledgments, and errors. Use **Save log** to export the current session log.
 

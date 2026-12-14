@@ -54,11 +54,11 @@ export async function makeVideoLoop(video, options, signal, progress) {
   }
   const { count, loopCount } = videoLoopOptions(start, end, fps, direction);
   if (loopCount > VIDEO_FRAME_LIMIT) throw new Error('Shorten the trim or lower the frame rate to fit 300 output frames.');
-  const delay = 1000 * (end - start) / count;
+  const delay = 1000 / fps;
   const frames = [];
   for (let index = 0; index < count; index++) {
     signal.throwIfAborted();
-    const time = start + (end - start) * index / count;
+    const time = start + index / fps;
     if (Math.abs(video.currentTime - time) > .0001) {
       await waitForVideo(video, 'seeked', signal, () => { video.currentTime = time; });
     }

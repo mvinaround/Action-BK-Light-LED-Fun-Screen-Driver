@@ -29,7 +29,9 @@ canvas { display:block; width:100%; height:auto; border: 1px solid #171818; bord
 aside { padding: 15px 17px 18px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
 label { display:block; font-weight:700; margin: 0 0 6px; }
 input:not([type=range]), select { display:block; width:100%; min-width:0; background:#fcfaf7; padding:7px 10px; min-height:40px; margin-bottom:13px; }
-select#delivery { margin-bottom:0; }
+select#delivery { margin-bottom:12px; }
+.delivery-rate { margin:0; color:var(--muted); font-size:13px; }
+.delivery-rate:empty { display:none; }
 input[type=color] { padding:4px 8px; cursor:pointer; }
 input[type=range] { width:100%; margin:0; accent-color:var(--green); }
 .speed-label { display:flex; align-items:baseline; justify-content:space-between; margin-top:13px; }

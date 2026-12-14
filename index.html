@@ -155,6 +155,11 @@
         </select>
         <label for="delivery">Send mode</label>
         <select id="delivery"><option value="upload">Upload for standalone playback</option><option value="live">Stream live from this app</option></select>
+        <div id="upload-timing-field">
+          <label for="upload-timing">Upload timing</label>
+          <select id="upload-timing"><option value="match">Match preview frame rate</option><option value="compatibility">Compatibility (up to 10 fps)</option></select>
+        </div>
+        <p id="delivery-rate" class="delivery-rate" aria-live="polite"></p>
       </aside>
     </div>
     <footer>

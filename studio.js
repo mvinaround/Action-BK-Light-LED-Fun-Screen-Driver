@@ -4,7 +4,7 @@ import { createSceneEditor } from './scene-editor.js';
 import { effects, effectAnimation } from './scene-render.js';
 import { text3dAnimation } from './text3d.js';
 import { debug, downloadFile } from './debug.js';
-import { durationOf, sampleFrames } from './timeline.js';
+import { durationOf, gifFrameDelays, sampleFrames } from './timeline.js';
 import { makeVideoLoop, withVideo } from './video.js';
 import { connectSign, sendLiveFrame, uploadMedia } from './bluetooth.js';
 
@@ -32,6 +32,9 @@ let exporting = false;
 let settingsTimer;
 
 const fpsChoice = () => Number(byId('fps').value) || undefined;
+const compatibilityUpload = () => byId('upload-timing').value === 'compatibility';
+const liveRate = () => Math.min(4, fpsChoice() || 4);
+const averageRate = (count, duration) => (count * 1000 / duration).toFixed(1);
 const sceneEditor = createSceneEditor(() => { if (mode === 'compose') refresh(); });
 byId('preset').append(...Object.keys(effects).map(name => new Option(name)));
 
@@ -70,14 +73,28 @@ function updateControls() {
   play.disabled = busyLoading || !animation || animation.frames.length < 2;
   send.textContent = streaming ? '■  Stop streaming' : sending ? 'Sending…' : '↑  Send to sign';
   send.disabled = !link || sending || (!streaming && (!animation || busyLoading));
+  const live = byId('delivery').value === 'live';
   byId('delivery').disabled = sending || streaming;
+  byId('upload-timing').disabled = sending;
+  byId('upload-timing-field').hidden = live;
+  const deliveryRate = byId('delivery-rate');
+  deliveryRate.textContent = '';
+  if (animation?.frames.length > 1) {
+    if (live) {
+      deliveryRate.textContent = `Live Bluetooth target: up to ${liveRate()} fps. The status bar shows the measured send rate.`;
+    } else {
+      const delays = gifFrameDelays(animation.frames, compatibilityUpload());
+      const duration = delays.reduce((total, delay) => total + delay, 0);
+      deliveryRate.textContent = `Upload GIF: ${averageRate(delays.length, duration)} fps · ${(duration / 1000).toFixed(2)} s. Panel playback may vary.`;
+    }
+  }
   byId('export').hidden = !animation;
   byId('export').textContent = animation?.frames.length === 1 ? 'Export PNG' : 'Export GIF';
   byId('export').disabled = busyLoading || exporting;
   byId('build-loop').disabled = !videoDuration || busyLoading;
   if (animation) {
     const { frames, duration } = animation;
-    const rate = (frames.length * 1000 / duration).toFixed(1);
+    const rate = averageRate(frames.length, duration);
     byId('output-info').textContent = frames.length === 1 ? '64 × 16 still image' :
       `64 × 16 · ${frames.length} frames · ${(duration / 1000).toFixed(2)} s · ${rate} fps average`;
   } else {
@@ -140,13 +157,13 @@ async function refresh() {
     if (mode === 'compose') {
       next = sceneEditor.animation(speed, fpsChoice() || 12);
     } else if (mode === 'text' && byId('message').value.trim()) {
-      next = textAnimation(byId('message').value, byId('color').value, speed);
+      next = textAnimation(byId('message').value, byId('color').value, speed, fpsChoice());
     } else if (mode === 'text3d' && byId('message3d').value.trim()) {
       const depth = Math.max(1, Math.min(8, Number(byId('depth3d').value) || 4));
       next = text3dAnimation(byId('message3d').value, byId('color3d').value, depth, byId('motion3d').value, speed, fpsChoice() || 12);
     } else if (mode === 'preset') {
       const name = byId('preset').value;
-      next = Object.hasOwn(effects, name) ? effectAnimation(name, speed) : presetAnimation(name, speed);
+      next = Object.hasOwn(effects, name) ? effectAnimation(name, speed, fpsChoice()) : presetAnimation(name, speed, fpsChoice());
     } else if (mode === 'file' && byId('file').files.length) {
       const file = byId('file').files[0];
       busyLoading = true;
@@ -159,7 +176,7 @@ async function refresh() {
       next = { frames, thumbnail: frames[0].rgba };
     }
     if (next) {
-      if (mode !== 'compose' && mode !== 'text3d' && fpsChoice() && next.frames.length > 1) {
+      if ((mode === 'file' || (mode === 'preset' && byId('preset').value === 'Panel test')) && fpsChoice() && next.frames.length > 1) {
         if (durationOf(next.frames) * fpsChoice() > 600_000) {
           throw new Error('Choose a lower frame rate to fit 600 output frames.');
         }
@@ -214,6 +231,7 @@ for (const id of ['message3d', 'color3d', 'depth3d', 'motion3d']) {
     settingsTimer = setTimeout(refresh, 150);
   });
 }
+byId('delivery').onchange = byId('upload-timing').onchange = updateControls;
 byId('fps').onchange = () => mode === 'video' ? invalidateVideo() : refresh();
 byId('speed').oninput = () => { byId('speed-value').value = byId('speed').value; };
 byId('speed').onchange = refresh;
@@ -440,7 +458,7 @@ send.onclick = async () => {
         immediate
       );
       finishTransfer = () => showFrames(true);
-      const cadence = 1000 / Math.min(4, fpsChoice() || 4);
+      const cadence = 1000 / liveRate();
       debug(`Live stream rate limit: ${(1000 / cadence).toFixed(0)} fps.`);
       status(streaming ? `Streaming live at up to ${(1000 / cadence).toFixed(0)} fps. Keep the app open.` : 'Sending image…');
       updateControls();
@@ -464,8 +482,8 @@ send.onclick = async () => {
         immediate
       );
       finishTransfer = () => showUpload(true);
-      const { bytes, animated, duration } = await encodeMedia(source.frames, { forPanel: true });
-      const timing = animated ? ` · ${source.frames.length} frames · ${(duration / 1000).toFixed(2)} s` : '';
+      const { bytes, animated, duration } = await encodeMedia(source.frames, { forPanel: true, compatibility: compatibilityUpload() });
+      const timing = animated ? ` · ${source.frames.length} frames · ${averageRate(source.frames.length, duration)} fps encoded` : '';
       debug(`Sending ${animated ? 'GIF with shared palette' : 'PNG'} · 64 × 16 · ${bytes.length} bytes${timing}.`);
       await uploadMedia(destination, bytes, animated, (done, count) => {
         confirmed = done;

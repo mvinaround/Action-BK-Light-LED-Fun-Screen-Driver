@@ -1,3 +1,4 @@
+import { frameTiming } from './timeline.js';
 import { frame, WIDTH, HEIGHT } from './media.js';
 
 export const effects = {
@@ -87,11 +88,13 @@ function effect(ctx, style, a, b, t) {
   }
 }
 
-export function effectAnimation(name, speed) {
+export function effectAnimation(name, speed, fps) {
   const colors = effects[name];
-  return { frames: Array.from({ length: 32 }, (_, index) => ({
-    rgba: frame(ctx => effect(ctx, name, ...colors, index / 32)),
-    delay: 150 - speed * 12
+  const sourceDelay = 150 - speed * 12;
+  const { count, delay } = fps ? frameTiming(32 * sourceDelay, fps) : { count: 32, delay: sourceDelay };
+  return { frames: Array.from({ length: count }, (_, index) => ({
+    rgba: frame(ctx => effect(ctx, name, ...colors, index / count)),
+    delay
   })) };
 }
 
@@ -171,7 +174,7 @@ export function renderScene(scene, images, speed, fps) {
   const continuous = Object.hasOwn(effects, scene.background.style) ||
     scene.layers.some(layer => layer.visible && layer.motion !== 'Still');
   const duration = scene.duration * 1000 * (5 / speed);
-  const count = continuous ? Math.max(2, Math.round(duration / 1000 * fps)) : 1;
+  const { count, delay } = continuous ? frameTiming(duration, fps) : { count: 1, delay: duration };
   return { frames: Array.from({ length: count }, (_, index) => {
     const t = index / count;
     return {
@@ -196,7 +199,7 @@ export function renderScene(scene, images, speed, fps) {
           ctx.restore();
         }
       }),
-      delay: duration / count
+      delay
     };
   }) };
 }

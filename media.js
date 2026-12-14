@@ -1,3 +1,4 @@
+import { frameTiming, gifFrameDelays } from './timeline.js';
 import { parseGIF, decompressFrame } from 'gifuct-js';
 import { GIFEncoder, quantize, applyPalette } from 'gifenc';
 
@@ -15,7 +16,7 @@ export function frame(draw) {
   return ctx.getImageData(0, 0, WIDTH, HEIGHT).data;
 }
 
-export function textAnimation(text, color, speed) {
+export function textAnimation(text, color, speed, fps) {
   ctx.font = 'bold 15px monospace';
   const width = Math.ceil(ctx.measureText(text).width);
   const drawAt = x => frame(context => {
@@ -24,15 +25,19 @@ export function textAnimation(text, color, speed) {
     context.textBaseline = 'middle';
     context.fillText(text, x, 8);
   });
+  const travel = WIDTH + width;
+  const sourceCount = Math.ceil(travel / 3);
+  const sourceDelay = 150 - speed * 12;
+  const timing = fps ? frameTiming(sourceCount * sourceDelay, fps) : { count: sourceCount, delay: sourceDelay };
   return {
     thumbnail: drawAt(Math.max(0, Math.round((WIDTH - width) / 2))),
-    frames: Array.from({ length: Math.ceil((WIDTH + width) / 3) }, (_, index) => ({
-      rgba: drawAt(WIDTH - 2 - index * 3), delay: 150 - speed * 12
+    frames: Array.from({ length: timing.count }, (_, index) => ({
+      rgba: drawAt(WIDTH - 2 - Math.round(travel * index / timing.count)), delay: timing.delay
     }))
   };
 }
 
-export function presetAnimation(preset, speed) {
+export function presetAnimation(preset, speed, fps) {
   if (preset === 'Panel test') {
     const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffffff'];
     const frames = [0, 1, 2, 3].map(shift => ({
@@ -46,14 +51,15 @@ export function presetAnimation(preset, speed) {
     }));
     return { frames, thumbnail: frames[0].rgba };
   }
-  const count = 36;
+  const sourceDelay = 150 - speed * 12;
+  const { count, delay } = fps ? frameTiming(36 * sourceDelay, fps) : { count: 36, delay: sourceDelay };
   const frames = Array.from({ length: count }, (_, index) => {
     const phase = index / count * Math.PI * 2;
     const rgba = frame(context => {
       for (let x = 0; x < WIDTH; x++) {
         for (let y = 0; y < HEIGHT; y++) {
           if (preset === 'Rainbow sweep') {
-            const hue = (x * 5 + index * 10) % 360;
+            const hue = (x * 5 + index / count * 360) % 360;
             context.fillStyle = `hsl(${hue} 92% ${35 + 17 * Math.cos(y / 3 + phase)}%)`;
           } else if (preset === 'Heartbeat') {
             const scale = 1 + .18 * Math.sin(phase * 2) ** 4;
@@ -65,13 +71,13 @@ export function presetAnimation(preset, speed) {
             const wave = 7 + 4 * Math.sin(x / 8 + phase) + 1.8 * Math.cos(x / 4 - phase);
             const light = Math.max(0, 65 - 14 * Math.abs(y - wave));
             if (!light) continue;
-            context.fillStyle = `hsl(${152 + (x * 2 + index * 5) % 110} 86% ${light}%)`;
+            context.fillStyle = `hsl(${152 + (x * 2 + index / count * 110) % 110} 86% ${light}%)`;
           }
           context.fillRect(x, y, 1, 1);
         }
       }
     });
-    return { rgba, delay: 150 - speed * 12 };
+    return { rgba, delay };
   });
   return { frames, thumbnail: frames[0].rgba };
 }
@@ -139,7 +145,7 @@ function uploadPalette(frames) {
   return [[0, 0, 0], ...quantize(sample, 255)];
 }
 
-export async function encodeMedia(frames, { forceGif = false, forPanel = false } = {}) {
+export async function encodeMedia(frames, { forceGif = false, forPanel = false, compatibility = false } = {}) {
   if (frames.length === 1 && !forceGif) {
     ctx.putImageData(new ImageData(frames[0].rgba, WIDTH, HEIGHT), 0, 0);
     const blob = await new Promise(resolve => surface.toBlob(resolve, 'image/png'));
@@ -148,21 +154,16 @@ export async function encodeMedia(frames, { forceGif = false, forPanel = false }
   }
   const encoder = GIFEncoder();
   const sharedPalette = forPanel ? uploadPalette(frames) : undefined;
-  const minimumDelay = forPanel ? 100 : 20;
-  let elapsed = 0;
-  let encodedTime = 0;
-  for (const [index, { rgba, delay }] of frames.entries()) {
-    elapsed += Math.max(minimumDelay, delay);
-    const gifDelay = Math.round(elapsed / 10) * 10 - encodedTime;
-    encodedTime += gifDelay;
+  const delays = gifFrameDelays(frames, compatibility);
+  for (const [index, { rgba }] of frames.entries()) {
     const palette = sharedPalette || quantize(rgba, 64);
     encoder.writeFrame(applyPalette(rgba, palette), WIDTH, HEIGHT, {
       palette: forPanel && index > 0 ? undefined : palette,
-      delay: gifDelay,
+      delay: delays[index],
       repeat: 0,
       dispose: 1
     });
   }
   encoder.finish();
-  return { bytes: encoder.bytes(), animated: true, duration: encodedTime };
+  return { bytes: encoder.bytes(), animated: true, duration: delays.reduce((total, delay) => total + delay, 0) };
 }
