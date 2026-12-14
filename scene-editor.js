@@ -78,6 +78,12 @@ export function createSceneEditor(onChange) {
     message.textContent = text;
   }
 
+  function save() {
+    try { localStorage.setItem(storageKey, JSON.stringify(scene)); }
+    catch { report('Local storage is unavailable. This composition will last for this session.'); }
+  }
+
+  window.addEventListener('pagehide', () => { if (drawPending) save(); });
   function changed() {
     if (drawPending) return;
     drawPending = true;
@@ -85,8 +91,7 @@ export function createSceneEditor(onChange) {
       drawPending = false;
       const used = new Set([scene.background.image, ...scene.layers.map(layer => layer.image)]);
       for (const key of images.keys()) if (!used.has(key)) images.delete(key);
-      try { localStorage.setItem(storageKey, JSON.stringify(scene)); }
-      catch { report('Local storage is unavailable. This composition will last for this session.'); }
+      save();
       onChange();
     });
   }
@@ -142,14 +147,15 @@ export function createSceneEditor(onChange) {
   function bind(prefix, fields, target) {
     for (const key of fields) {
       const input = control(prefix, key);
-      input.addEventListener(input.type === 'number' ? 'change' : 'input', () => {
+      const update = event => {
         const object = target();
         if (!object) return;
         let value = input.value;
         if (input.type === 'number' || input.type === 'range') {
-          value = Number.isFinite(input.valueAsNumber)
-            ? Math.min(+input.max, Math.max(+input.min, input.valueAsNumber)) : object[key] ?? (key.startsWith('scale-') ? 100 : undefined);
-          input.value = value;
+          const numeric = input.valueAsNumber;
+          if (event.type === 'input' && (!Number.isFinite(numeric) || numeric < +input.min || numeric > +input.max)) return;
+          value = Number.isFinite(numeric) ? Math.min(+input.max, Math.max(+input.min, numeric)) : object[key] ?? 100;
+          if (event.type === 'change') input.value = value;
         } else if (input.type === 'checkbox') value = input.checked;
         object[key] = value;
         if (prefix === 'bg' && key === 'style' && Object.hasOwn(effects, value)) {
@@ -160,7 +166,9 @@ export function createSceneEditor(onChange) {
         if (key === 'text') renderStack();
         updateConditions();
         changed();
-      });
+      };
+      input.addEventListener('input', update);
+      if (input.type === 'number') input.addEventListener('change', update);
     }
   }
 
