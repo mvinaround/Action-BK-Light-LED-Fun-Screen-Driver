@@ -1,4 +1,7 @@
+import { libraryShaders } from './shader-library.js';
+
 export const shaders = {
+  ...libraryShaders,
   'Warp grid': `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec2 p = (fragCoord - .5 * iResolution.xy) / iResolution.y;
     float phase = 6.2831853 * iTime / iLoopDuration;

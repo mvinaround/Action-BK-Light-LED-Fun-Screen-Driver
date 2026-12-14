@@ -1,3 +1,4 @@
+import { shaderGroups } from './shader-library.js';
 import { shaders, validateShader } from './shader-background.js';
 import { effects, renderScene } from './scene-render.js';
 
@@ -308,7 +309,15 @@ export function createSceneEditor(onChange, onShaderScrub) {
     shaderFeedback('Channel 0 texture cleared.');
     changed();
   };
-  shaderPreset.append(...Object.keys(shaders).map(name => new Option(name)), new Option('Custom'));
+  for (const [label, names] of Object.entries({
+    Originals: ['Warp grid', 'Liquid light', 'Orbit rings'], ...shaderGroups
+  })) {
+    const group = document.createElement('optgroup');
+    group.label = label;
+    group.append(...names.map(name => new Option(name)));
+    shaderPreset.append(group);
+  }
+  shaderPreset.append(new Option('Custom'));
   function applyShader(code, name) {
     try {
       validateShader(code);
