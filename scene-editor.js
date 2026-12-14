@@ -1,0 +1,260 @@
+import { effects, renderScene } from './scene-render.js';
+
+const byId = id => document.getElementById(id);
+const storageKey = 'pixel-sign-scene-v1';
+const MAX_LAYERS = 8;
+const images = new Map();
+
+function textLayer(text = 'TEXT', overrides = {}) {
+  return {
+    kind: 'text', text, x: 32, y: 8, size: 12, opacity: 100, visible: true,
+    motion: 'Still', font: 'monospace', weight: 'bold', fill: 'Solid',
+    direction: 'horizontal', a: '#f5ffff', b: '#52e7ef', outline: true, ...overrides
+  };
+}
+
+function design(name) {
+  const background = { style: 'Solid', a: '#000000', b: '#453e88', direction: 'diagonal', strength: 100, image: '' };
+  const scene = { version: 1, duration: 4, background, layers: [] };
+  if (name === 'night') {
+    Object.assign(background, { style: 'Sunset drive', a: '#ff782f', b: '#9e24b7', strength: 74 });
+    scene.layers.push(textLayer('NIGHT DRIVE', { size: 10, fill: 'Gradient', a: '#fff8d5', b: '#4afff2' }));
+  } else if (name === 'signal') {
+    Object.assign(background, { style: 'Equalizer', a: '#00b77a', b: '#102d48', strength: 54 });
+    scene.layers.push(textLayer('ON AIR', { size: 14, font: 'sans-serif', motion: 'Pulse', a: '#fffae5' }));
+  } else if (name === 'orbit') {
+    Object.assign(background, { style: 'Starfield', a: '#4cbcff', b: '#1d1957' });
+    scene.layers.push(textLayer('DEEP SPACE', { size: 10, motion: 'Drift', fill: 'Gradient', a: '#a495ff', b: '#79e9ee' }));
+  }
+  return scene;
+}
+
+function readScene() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved?.version === 1 && saved.background && Array.isArray(saved.layers) && Number.isFinite(saved.duration)) return saved;
+  } catch {}
+  return design('night');
+}
+
+function loadImage(url) {
+  if (!url || images.has(url)) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => { images.set(url, image); resolve(); };
+    image.onerror = () => reject(new Error('Could not decode this image.'));
+    image.src = url;
+  });
+}
+
+async function prepareImage(file) {
+  if (file.size > 20 * 1024 * 1024) throw new Error('Choose an image up to 20 MB.');
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 128 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const url = canvas.toDataURL('image/png');
+    await loadImage(url);
+    return url;
+  } finally { bitmap.close(); }
+}
+
+function labelFor(layer) {
+  return layer.kind === 'text' ? layer.text.trim() || 'Text' : layer.name || 'Logo';
+}
+
+export function createSceneEditor(onChange) {
+  let scene = readScene();
+  let selected = scene.layers.at(-1);
+  let drawPending = false;
+  const stack = byId('layers');
+  const message = byId('scene-message');
+
+  function report(text = '') {
+    message.hidden = !text;
+    message.textContent = text;
+  }
+
+  function changed() {
+    if (drawPending) return;
+    drawPending = true;
+    requestAnimationFrame(() => {
+      drawPending = false;
+      const used = new Set([scene.background.image, ...scene.layers.map(layer => layer.image)]);
+      for (const key of images.keys()) if (!used.has(key)) images.delete(key);
+      try { localStorage.setItem(storageKey, JSON.stringify(scene)); }
+      catch { report('Local storage is unavailable. This composition will last for this session.'); }
+      onChange();
+    });
+  }
+
+  const bgFields = ['style', 'a', 'b', 'direction', 'strength'];
+  const layerFields = ['text', 'font', 'weight', 'fill', 'a', 'b', 'direction', 'outline',
+    'x', 'y', 'size', 'motion', 'opacity', 'visible'];
+  const control = (prefix, id) => byId(`${prefix}-${id}`);
+  const setField = (field, value) => {
+    if (value === undefined) return;
+    if (field.type === 'checkbox') field.checked = value;
+    else field.value = value;
+  };
+
+  function updateConditions() {
+    const style = scene.background.style;
+    const gradient = style === 'Gradient';
+    byId('bg-colors').hidden = style === 'Image';
+    byId('bg-b-field').hidden = style === 'Solid';
+    byId('bg-direction').hidden = !gradient;
+    byId('bg-direction').labels[0].hidden = !gradient;
+    byId('bg-image-field').hidden = style !== 'Image';
+    byId('layer-fields').hidden = !selected;
+    byId('layer-text-fields').hidden = selected?.kind !== 'text';
+    byId('layer-logo-fields').hidden = selected?.kind !== 'logo';
+    byId('layer-b-field').hidden = selected?.fill !== 'Gradient';
+    byId('layer-direction').hidden = selected?.fill !== 'Gradient';
+    byId('layer-direction').labels[0].hidden = selected?.fill !== 'Gradient';
+    const index = scene.layers.indexOf(selected);
+    byId('layer-up').disabled = index < 0 || index === scene.layers.length - 1;
+    byId('layer-down').disabled = index <= 0;
+    byId('remove-layer').disabled = index < 0;
+    byId('add-text').disabled = byId('add-logo').disabled = scene.layers.length >= MAX_LAYERS;
+  }
+
+  function renderStack() {
+    stack.replaceChildren(...scene.layers.map((layer, index) => {
+      const row = new Option(labelFor(layer), String(index), false, layer === selected);
+      return row;
+    }).reverse());
+    if (!selected) stack.selectedIndex = -1;
+  }
+
+  function sync() {
+    for (const id of bgFields) setField(control('bg', id), scene.background[id]);
+    for (const id of layerFields) setField(control('layer', id), selected?.[id]);
+    byId('scene-duration').value = scene.duration;
+    renderStack();
+    updateConditions();
+  }
+
+  function bind(prefix, fields, target) {
+    for (const key of fields) {
+      const input = control(prefix, key);
+      input.addEventListener(input.type === 'number' ? 'change' : 'input', () => {
+        const object = target();
+        if (!object) return;
+        let value = input.value;
+        if (input.type === 'number' || input.type === 'range') {
+          value = Number.isFinite(input.valueAsNumber)
+            ? Math.min(+input.max, Math.max(+input.min, input.valueAsNumber)) : object[key];
+          input.value = value;
+        } else if (input.type === 'checkbox') value = input.checked;
+        object[key] = value;
+        if (prefix === 'bg' && key === 'style' && Object.hasOwn(effects, value)) {
+          [object.a, object.b] = effects[value];
+          setField(byId('bg-a'), object.a);
+          setField(byId('bg-b'), object.b);
+        }
+        if (key === 'text') renderStack();
+        updateConditions();
+        changed();
+      });
+    }
+  }
+
+  byId('bg-style').append(...['Solid', 'Gradient', 'Image', ...Object.keys(effects)].map(name => new Option(name)));
+  bind('bg', bgFields, () => scene.background);
+  bind('layer', layerFields, () => selected);
+
+  byId('scene-duration').onchange = event => {
+    const value = event.target.valueAsNumber;
+    if (Number.isFinite(value)) scene.duration = Math.max(1, Math.min(8, value));
+    event.target.value = scene.duration;
+    changed();
+  };
+  byId('apply-template').onclick = () => {
+    scene = design(byId('scene-template').value);
+    selected = scene.layers.at(-1);
+    byId('bg-image').value = byId('layer-image').value = '';
+    report();
+    sync();
+    changed();
+  };
+  stack.onchange = () => {
+    selected = scene.layers[Number(stack.value)];
+    byId('layer-image').value = '';
+    sync();
+  };
+
+  function add(layer) {
+    if (scene.layers.length >= MAX_LAYERS) return;
+    scene.layers.push(layer);
+    selected = layer;
+    byId('layer-image').value = '';
+    sync();
+    changed();
+  }
+
+  byId('add-text').onclick = () => {
+    add(textLayer());
+    byId('layer-text').focus();
+    byId('layer-text').select();
+  };
+  byId('add-logo').onclick = () => {
+    add({ kind: 'logo', name: 'Logo', image: '', x: 10, y: 8, size: 10, opacity: 100, motion: 'Still', visible: true });
+    byId('layer-image').click();
+  };
+  byId('remove-layer').onclick = () => {
+    const index = scene.layers.indexOf(selected);
+    if (index < 0) return;
+    scene.layers.splice(index, 1);
+    selected = scene.layers[Math.min(index, scene.layers.length - 1)];
+    byId('layer-image').value = '';
+    sync();
+    changed();
+  };
+
+  function move(delta) {
+    const current = scene.layers.indexOf(selected);
+    const next = current + delta;
+    if (current < 0 || next < 0 || next >= scene.layers.length) return;
+    [scene.layers[next], scene.layers[current]] = [selected, scene.layers[next]];
+    sync();
+    changed();
+  }
+  byId('layer-up').onclick = () => move(1);
+  byId('layer-down').onclick = () => move(-1);
+
+  function imageInput(id, target) {
+    const input = byId(id);
+    let loadVersion = 0;
+    input.onchange = async () => {
+      const file = input.files[0];
+      const destination = target();
+      if (!file || !destination) return;
+      const version = ++loadVersion;
+      report();
+      try {
+        const image = await prepareImage(file);
+        if (version !== loadVersion || (destination !== scene.background && !scene.layers.includes(destination))) return;
+        destination.image = image;
+        if (destination.kind === 'logo') destination.name = file.name.replace(/\.[^.]+$/, '');
+        renderStack();
+        changed();
+      } catch (error) {
+        if (version === loadVersion) report(error.message || 'Choose a supported image.');
+      } finally {
+        if (version === loadVersion) input.value = '';
+      }
+    };
+  }
+  imageInput('bg-image', () => scene.background);
+  imageInput('layer-image', () => selected);
+
+  sync();
+  for (const url of new Set([scene.background.image, ...scene.layers.map(layer => layer.image)])) {
+    loadImage(url).then(onChange, () => report('A saved image could not be loaded.'));
+  }
+  return { animation: (speed, fps) => renderScene(scene, images, speed, fps) };
+}

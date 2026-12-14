@@ -20,6 +20,12 @@ Try **Scrolling text** or **Presets**, or open a local image or GIF under **Imag
 
 If an uploaded animation only updates part of the panel, try **Presets → Panel test**. Standalone playback should cycle four horizontal color bands that cover all 16 rows. The upload uses full-size frames with a shared palette and a minimum 100 ms per frame, so fast animations can run longer on the sign than in the preview.
 
+## Compose in layers
+
+Choose **Compose** and load a starting design or start from a blank canvas. Set a solid, two-color gradient, image, or animated background. The background stays below the layer stack. Add up to eight text or logo layers, then change their order, position, size, opacity, and loop motion. Text also has font, weight, solid or gradient fill, and outline controls. PNG and WebP logos can retain transparency. The current composition is saved locally in the app on this computer.
+
+**Presets** includes Sunset drive, Starfield, Equalizer, Pixel rain, and Neon plasma. These effects also work as backgrounds in Compose. Export a still scene as PNG or an animated scene as GIF, or send either directly to the sign.
+
 ## Animation and video tools
 
 - **3D text** extrudes the text and animates it with Spin, Tilt, or Tumble. Set color, depth, speed, and frame rate before previewing.

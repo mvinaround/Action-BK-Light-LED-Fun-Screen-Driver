@@ -1,5 +1,7 @@
 import './style.css';
 import { WIDTH, HEIGHT, textAnimation, presetAnimation, importMedia, encodeMedia } from './media.js';
+import { createSceneEditor } from './scene-editor.js';
+import { effects, effectAnimation } from './scene-render.js';
 import { text3dAnimation } from './text3d.js';
 import { debug, downloadFile } from './debug.js';
 import { durationOf, sampleFrames } from './timeline.js';
@@ -13,7 +15,7 @@ const picker = byId('picker');
 const play = byId('play');
 const send = byId('send');
 const connect = byId('connect');
-let mode = 'text';
+let mode = 'compose';
 let animation;
 let playing = false;
 let start = 0;
@@ -30,6 +32,8 @@ let exporting = false;
 let settingsTimer;
 
 const fpsChoice = () => Number(byId('fps').value) || undefined;
+const sceneEditor = createSceneEditor(() => { if (mode === 'compose') refresh(); });
+byId('preset').append(...Object.keys(effects).map(name => new Option(name)));
 
 function status(message, error = false) {
   byId('status').textContent = message;
@@ -67,7 +71,8 @@ function updateControls() {
   send.textContent = streaming ? '■  Stop streaming' : sending ? 'Sending…' : '↑  Send to sign';
   send.disabled = !link || sending || (!streaming && (!animation || busyLoading));
   byId('delivery').disabled = sending || streaming;
-  byId('export').hidden = !animation || animation.frames.length < 2;
+  byId('export').hidden = !animation;
+  byId('export').textContent = animation?.frames.length === 1 ? 'Export PNG' : 'Export GIF';
   byId('export').disabled = busyLoading || exporting;
   byId('build-loop').disabled = !videoDuration || busyLoading;
   if (animation) {
@@ -132,13 +137,16 @@ async function refresh() {
   busyLoading = false;
   try {
     let next;
-    if (mode === 'text' && byId('message').value.trim()) {
+    if (mode === 'compose') {
+      next = sceneEditor.animation(speed, fpsChoice() || 12);
+    } else if (mode === 'text' && byId('message').value.trim()) {
       next = textAnimation(byId('message').value, byId('color').value, speed);
     } else if (mode === 'text3d' && byId('message3d').value.trim()) {
       const depth = Math.max(1, Math.min(8, Number(byId('depth3d').value) || 4));
       next = text3dAnimation(byId('message3d').value, byId('color3d').value, depth, byId('motion3d').value, speed, fpsChoice() || 12);
     } else if (mode === 'preset') {
-      next = presetAnimation(byId('preset').value, speed);
+      const name = byId('preset').value;
+      next = Object.hasOwn(effects, name) ? effectAnimation(name, speed) : presetAnimation(name, speed);
     } else if (mode === 'file' && byId('file').files.length) {
       const file = byId('file').files[0];
       busyLoading = true;
@@ -151,7 +159,7 @@ async function refresh() {
       next = { frames, thumbnail: frames[0].rgba };
     }
     if (next) {
-      if (mode !== 'text3d' && fpsChoice() && next.frames.length > 1) {
+      if (mode !== 'compose' && mode !== 'text3d' && fpsChoice() && next.frames.length > 1) {
         if (durationOf(next.frames) * fpsChoice() > 600_000) {
           throw new Error('Choose a lower frame rate to fit 600 output frames.');
         }
@@ -309,11 +317,12 @@ byId('export').onclick = async () => {
   const source = animation;
   updateControls();
   try {
-    const { bytes } = await encodeMedia(source.frames, { forceGif: true });
-    downloadFile(bytes, 'image/gif', 'pixel-sign-loop.gif');
-    debug(`Exported GIF with ${source.frames.length} frames (${bytes.length} bytes).`);
+    const { bytes, animated } = await encodeMedia(source.frames);
+    const extension = animated ? 'gif' : 'png';
+    downloadFile(bytes, `image/${extension}`, `pixel-sign.${extension}`);
+    debug(`Exported ${extension.toUpperCase()} with ${source.frames.length} frame(s) (${bytes.length} bytes).`);
   } catch (error) {
-    status(error.message || 'GIF export failed.', true);
+    status(error.message || 'Export failed.', true);
   } finally {
     exporting = false;
     updateControls();

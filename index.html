@@ -12,7 +12,8 @@
     <div class="connect-row"><button id="show-debug">Debug console</button><button id="connect" class="outline">Connect sign</button></div>
     <h1>Animation studio</h1>
     <nav aria-label="Animation type">
-      <button data-mode="text" aria-pressed="true">Scrolling text</button>
+      <button data-mode="compose" aria-pressed="true">Compose</button>
+      <button data-mode="text" aria-pressed="false">Scrolling text</button>
       <button data-mode="text3d" aria-pressed="false">3D text</button>
       <button data-mode="preset" aria-pressed="false">Presets</button>
       <button data-mode="file" aria-pressed="false">Image / GIF</button>
@@ -32,7 +33,67 @@
         <p id="output-info" class="output-info" aria-live="polite"></p>
       </section>
       <aside aria-label="Animation settings">
-        <div id="text-panel">
+        <div id="compose-panel">
+          <div class="field-pair scene-start">
+            <div><label for="scene-template">Starting design</label><select id="scene-template"><option value="night">Night drive</option><option value="signal">On air</option><option value="orbit">Deep space</option><option value="blank">Blank canvas</option></select></div>
+            <button id="apply-template" type="button">Load design</button>
+          </div>
+          <details open>
+            <summary>Background</summary>
+            <div class="scene-fields">
+              <label for="bg-style">Style</label><select id="bg-style"></select>
+              <div id="bg-colors" class="field-pair">
+                <div><label for="bg-a">Color</label><input id="bg-a" type="color"></div>
+                <div id="bg-b-field"><label for="bg-b">Second color</label><input id="bg-b" type="color"></div>
+              </div>
+              <label for="bg-direction">Gradient direction</label><select id="bg-direction"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option><option value="diagonal">Diagonal</option></select>
+              <div id="bg-image-field"><label for="bg-image">Background image</label><input id="bg-image" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp"></div>
+              <label for="bg-strength">Brightness</label><input id="bg-strength" type="range" min="0" max="100">
+            </div>
+          </details>
+          <details open>
+            <summary>Layers</summary>
+            <div class="scene-fields">
+              <label for="layers">Layer stack</label>
+              <select id="layers" size="3"></select>
+              <div class="layer-actions">
+                <button id="add-text" type="button">+ Text</button><button id="add-logo" type="button">+ Logo</button>
+                <button id="layer-up" type="button" aria-label="Move layer forward">↑</button><button id="layer-down" type="button" aria-label="Move layer backward">↓</button>
+                <button id="remove-layer" type="button" aria-label="Remove layer">×</button>
+              </div>
+              <div id="layer-fields">
+                <div id="layer-text-fields">
+                  <label for="layer-text">Text</label><input id="layer-text" maxlength="60">
+                  <div class="field-pair">
+                    <div><label for="layer-font">Font</label><select id="layer-font"><option value="monospace">Mono</option><option value="sans-serif">Sans</option><option value="serif">Serif</option><option value="Georgia, serif">Georgia</option><option value="Impact, sans-serif">Impact</option></select></div>
+                    <div><label for="layer-weight">Weight</label><select id="layer-weight"><option value="normal">Regular</option><option value="bold">Bold</option></select></div>
+                  </div>
+                  <label for="layer-fill">Text fill</label><select id="layer-fill"><option>Solid</option><option>Gradient</option></select>
+                  <div class="field-pair">
+                    <div><label for="layer-a">Text color</label><input id="layer-a" type="color"></div>
+                    <div id="layer-b-field"><label for="layer-b">Second text color</label><input id="layer-b" type="color"></div>
+                  </div>
+                  <label for="layer-direction">Text gradient direction</label><select id="layer-direction"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option><option value="diagonal">Diagonal</option></select>
+                  <label class="inline-check"><input id="layer-outline" type="checkbox"> Dark outline</label>
+                </div>
+                <div id="layer-logo-fields">
+                  <label for="layer-image">Logo image</label><input id="layer-image" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp">
+                </div>
+                <div class="field-pair">
+                  <div><label for="layer-x">X position</label><input id="layer-x" type="number" min="0" max="63"></div>
+                  <div><label for="layer-y">Y position</label><input id="layer-y" type="number" min="0" max="15"></div>
+                  <div><label for="layer-size">Size (px)</label><input id="layer-size" type="number" min="3" max="16"></div>
+                  <div><label for="layer-motion">Motion</label><select id="layer-motion"><option>Still</option><option>Drift</option><option>Bounce</option><option>Pulse</option></select></div>
+                </div>
+                <label for="layer-opacity">Opacity</label><input id="layer-opacity" type="range" min="0" max="100">
+                <label class="inline-check"><input id="layer-visible" type="checkbox"> Visible</label>
+              </div>
+            </div>
+          </details>
+          <p id="scene-message" class="scene-message" role="status" hidden></p>
+          <label for="scene-duration">Loop duration (s)</label><input id="scene-duration" type="number" min="1" max="8" step=".5">
+        </div>
+        <div id="text-panel" hidden>
           <label for="message">Text</label>
           <input id="message" maxlength="80" value="HELLO" autocomplete="off">
           <label for="color">Color</label>
