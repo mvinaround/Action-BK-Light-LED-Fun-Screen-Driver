@@ -7,7 +7,7 @@ const images = new Map();
 
 function textLayer(text = 'TEXT', overrides = {}) {
   return {
-    kind: 'text', text, x: 32, y: 8, size: 12, opacity: 100, visible: true,
+    kind: 'text', text, 'scale-x': 100, 'scale-y': 100, x: 32, y: 8, size: 12, opacity: 100, visible: true,
     motion: 'Still', font: 'monospace', weight: 'bold', fill: 'Solid',
     direction: 'horizontal', a: '#f5ffff', b: '#52e7ef', outline: true, ...overrides
   };
@@ -92,7 +92,7 @@ export function createSceneEditor(onChange) {
   }
 
   const bgFields = ['style', 'a', 'b', 'direction', 'strength'];
-  const layerFields = ['text', 'font', 'weight', 'fill', 'a', 'b', 'direction', 'outline',
+  const layerFields = ['text', 'font', 'weight', 'scale-x', 'scale-y', 'fill', 'a', 'b', 'direction', 'outline',
     'x', 'y', 'size', 'motion', 'opacity', 'visible'];
   const control = (prefix, id) => byId(`${prefix}-${id}`);
   const setField = (field, value) => {
@@ -132,7 +132,7 @@ export function createSceneEditor(onChange) {
 
   function sync() {
     for (const id of bgFields) setField(control('bg', id), scene.background[id]);
-    for (const id of layerFields) setField(control('layer', id), selected?.[id]);
+    for (const id of layerFields) setField(control('layer', id), selected?.[id] ?? (id.startsWith('scale-') ? 100 : undefined));
     byId('scene-duration').value = scene.duration;
     byId('scene-aa').value = scene.antialias || 'smooth';
     renderStack();
@@ -148,7 +148,7 @@ export function createSceneEditor(onChange) {
         let value = input.value;
         if (input.type === 'number' || input.type === 'range') {
           value = Number.isFinite(input.valueAsNumber)
-            ? Math.min(+input.max, Math.max(+input.min, input.valueAsNumber)) : object[key];
+            ? Math.min(+input.max, Math.max(+input.min, input.valueAsNumber)) : object[key] ?? (key.startsWith('scale-') ? 100 : undefined);
           input.value = value;
         } else if (input.type === 'checkbox') value = input.checked;
         object[key] = value;

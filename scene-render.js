@@ -137,20 +137,24 @@ function drawLayer(ctx, layer, images, time, crisp) {
   } else {
     const target = crisp ? mask : ctx;
     if (crisp) mask.clearRect(0, 0, WIDTH, HEIGHT);
+    target.save();
+    target.translate(x, y);
+    target.scale((layer['scale-x'] ?? 100) / 100, (layer['scale-y'] ?? 100) / 100);
     target.font = `${layer.weight} ${layer.size}px ${layer.font}`;
     target.textAlign = 'center';
     target.textBaseline = 'middle';
     const width = Math.max(1, Math.min(64, target.measureText(layer.text).width));
     target.fillStyle = layer.fill === 'Gradient'
-      ? gradient(target, [layer.a, layer.b], layer.direction, x - width / 2, y - layer.size / 2, width, layer.size)
+      ? gradient(target, [layer.a, layer.b], layer.direction, -width / 2, -layer.size / 2, width, layer.size)
       : layer.a;
     if (layer.outline) {
       target.lineWidth = 2;
       target.lineJoin = 'round';
       target.strokeStyle = '#000';
-      target.strokeText(layer.text, x, y, 64);
+      target.strokeText(layer.text, 0, 0, 64);
     }
-    target.fillText(layer.text, x, y, 64);
+    target.fillText(layer.text, 0, 0, 64);
+    target.restore();
     if (crisp) {
       const edges = mask.getImageData(0, 0, WIDTH, HEIGHT);
       for (let index = 3; index < edges.data.length; index += 4) {
