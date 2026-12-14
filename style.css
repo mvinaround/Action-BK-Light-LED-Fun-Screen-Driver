@@ -93,3 +93,7 @@ dialog li button { width:100%; text-align:left; margin-bottom:5px; }
 #shader-field button { margin:0 6px 9px 0; }
 #shader-status { margin:0 0 10px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; }
 #shader-status.error { color:#854321; }
+
+.color-settings { border-top:1px solid var(--line); margin-bottom:12px; }
+.color-settings summary { cursor:pointer; padding:9px 0; font-weight:750; }
+.slider-label { display:flex; align-items:baseline; justify-content:space-between; }

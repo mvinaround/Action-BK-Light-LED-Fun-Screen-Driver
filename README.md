@@ -41,6 +41,10 @@ Supported inputs include `iResolution`, `iTime`, `iTimeDelta`, `iFrame`, `iFrame
 
 Both send modes target 64 × 16 panels. Actual device transfer and Windows runtime behavior require hardware verification.
 
+## Color rendering
+
+Expand **Color rendering** to choose **Source colors** for unadjusted RGB output, **Rich color** for more saturation, or **LED contrast** for darker shadows and brighter highlights. Editing the saturation, brightness, or gamma slider switches to **Custom**. The app applies the same settings to the preview, exports, and both send modes before GIF palette conversion. Use Source colors to reset the adjustments. Actual colors depend on the sign’s LEDs.
+
 ## Build from source
 
 Install Node.js 24 and run:

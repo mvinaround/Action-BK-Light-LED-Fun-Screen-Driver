@@ -1,3 +1,4 @@
+import { createColorControls, renderColors } from './color-rendering.js';
 import './style.css';
 import { WIDTH, HEIGHT, textAnimation, presetAnimation, importMedia, encodeMedia } from './media.js';
 import { createSceneEditor } from './scene-editor.js';
@@ -35,6 +36,9 @@ const fpsChoice = () => Number(byId('fps').value) || undefined;
 const compatibilityUpload = () => byId('upload-timing').value === 'compatibility';
 const liveRate = () => Math.min(4, fpsChoice() || 4);
 const averageRate = (count, duration) => (count * 1000 / duration).toFixed(1);
+const colorSettings = createColorControls(() => {
+  if (animation) applyAnimation(animation.source, false);
+});
 const sceneEditor = createSceneEditor(() => { if (mode === 'compose') refresh(); });
 byId('preset').append(...Object.keys(effects).map(name => new Option(name)));
 
@@ -137,11 +141,11 @@ function repaint(time) {
   requestAnimationFrame(repaint);
 }
 
-function applyAnimation(next) {
+function applyAnimation(next, restart = true) {
   next.thumbnail ??= next.frames[0].rgba;
   next.duration = durationOf(next.frames);
-  animation = next;
-  start = performance.now();
+  animation = { ...renderColors(next, colorSettings()), source: next };
+  if (restart) start = performance.now();
 }
 
 async function refresh() {
