@@ -1,3 +1,4 @@
+import { shaders, validateShader } from './shader-background.js';
 import { effects, renderScene } from './scene-render.js';
 
 const byId = id => document.getElementById(id);
@@ -72,6 +73,21 @@ export function createSceneEditor(onChange) {
   let drawPending = false;
   const stack = byId('layers');
   const message = byId('scene-message');
+  const shaderCode = byId('shader-code');
+  const shaderPreset = byId('shader-preset');
+  const shaderStatus = byId('shader-status');
+
+  function shaderFeedback(text = '', error = false) {
+    shaderStatus.hidden = !text;
+    shaderStatus.textContent = text;
+    shaderStatus.classList.toggle('error', error);
+  }
+  function syncShader() {
+    shaderCode.value = scene.background.shaderCode || shaders['Warp grid'];
+    shaderPreset.value = scene.background.shaderName || 'Warp grid';
+    byId('shader-clear-texture').hidden = !scene.background.shaderTexture;
+    shaderFeedback();
+  }
 
   function report(text = '') {
     message.hidden = !text;
@@ -89,7 +105,7 @@ export function createSceneEditor(onChange) {
     drawPending = true;
     requestAnimationFrame(() => {
       drawPending = false;
-      const used = new Set([scene.background.image, ...scene.layers.map(layer => layer.image)]);
+      const used = new Set([scene.background.image, scene.background.shaderTexture, ...scene.layers.map(layer => layer.image)]);
       for (const key of images.keys()) if (!used.has(key)) images.delete(key);
       save();
       onChange();
@@ -109,7 +125,8 @@ export function createSceneEditor(onChange) {
   function updateConditions() {
     const style = scene.background.style;
     const gradient = style === 'Gradient';
-    byId('bg-colors').hidden = style === 'Image';
+    byId('bg-colors').hidden = style === 'Image' || style === 'ShaderToy';
+    byId('shader-field').hidden = style !== 'ShaderToy';
     byId('bg-b-field').hidden = style === 'Solid';
     byId('bg-direction').hidden = !gradient;
     byId('bg-direction').labels[0].hidden = !gradient;
@@ -172,7 +189,7 @@ export function createSceneEditor(onChange) {
     }
   }
 
-  byId('bg-style').append(...['Solid', 'Gradient', 'Image', ...Object.keys(effects)].map(name => new Option(name)));
+  byId('bg-style').append(...['Solid', 'Gradient', 'Image', 'ShaderToy', ...Object.keys(effects)].map(name => new Option(name)));
   bind('bg', bgFields, () => scene.background);
   bind('layer', layerFields, () => selected);
 
@@ -189,7 +206,8 @@ export function createSceneEditor(onChange) {
   byId('apply-template').onclick = () => {
     scene = design(byId('scene-template').value);
     selected = scene.layers.at(-1);
-    byId('bg-image').value = byId('layer-image').value = '';
+    byId('bg-image').value = byId('layer-image').value = byId('shader-texture').value = '';
+    syncShader();
     report();
     sync();
     changed();
@@ -239,7 +257,7 @@ export function createSceneEditor(onChange) {
   byId('layer-up').onclick = () => move(1);
   byId('layer-down').onclick = () => move(-1);
 
-  function imageInput(id, target) {
+  function imageInput(id, target, key = 'image') {
     const input = byId(id);
     let loadVersion = 0;
     input.onchange = async () => {
@@ -251,7 +269,11 @@ export function createSceneEditor(onChange) {
       try {
         const image = await prepareImage(file);
         if (version !== loadVersion || (destination !== scene.background && !scene.layers.includes(destination))) return;
-        destination.image = image;
+        destination[key] = image;
+        if (key === 'shaderTexture') {
+          byId('shader-clear-texture').hidden = false;
+          shaderFeedback('Channel 0 texture loaded.');
+        }
         if (destination.kind === 'logo') destination.name = file.name.replace(/\.[^.]+$/, '');
         renderStack();
         changed();
@@ -264,10 +286,51 @@ export function createSceneEditor(onChange) {
   }
   imageInput('bg-image', () => scene.background);
   imageInput('layer-image', () => selected);
+  imageInput('shader-texture', () => scene.background, 'shaderTexture');
+
+  byId('shader-clear-texture').onclick = () => {
+    scene.background.shaderTexture = '';
+    byId('shader-clear-texture').hidden = true;
+    shaderFeedback('Channel 0 texture cleared.');
+    changed();
+  };
+  shaderPreset.append(...Object.keys(shaders).map(name => new Option(name)), new Option('Custom'));
+  function applyShader(code, name) {
+    try {
+      validateShader(code);
+      scene.background.shaderCode = code;
+      scene.background.shaderName = name;
+      shaderFeedback('Shader applied.');
+      changed();
+    } catch (error) {
+      shaderFeedback(error.message, true);
+    }
+  }
+  shaderPreset.onchange = () => {
+    if (shaderPreset.value === 'Custom') {
+      shaderCode.focus();
+      return;
+    }
+    shaderCode.value = shaders[shaderPreset.value];
+    applyShader(shaderCode.value, shaderPreset.value);
+  };
+  shaderCode.oninput = () => {
+    shaderPreset.value = 'Custom';
+    shaderFeedback();
+  };
+  byId('shader-apply').onclick = () => applyShader(shaderCode.value, shaderPreset.value);
 
   sync();
-  for (const url of new Set([scene.background.image, ...scene.layers.map(layer => layer.image)])) {
+  syncShader();
+  for (const url of new Set([scene.background.image, scene.background.shaderTexture, ...scene.layers.map(layer => layer.image)])) {
     loadImage(url).then(onChange, () => report('A saved image could not be loaded.'));
   }
-  return { animation: (speed, fps) => renderScene(scene, images, speed, fps) };
+  return { animation(speed, fps) {
+    try {
+      return renderScene(scene, images, speed, fps);
+    } catch (error) {
+      if (scene.background.style === 'ShaderToy') shaderFeedback(error.message, true);
+      throw error;
+    }
+  } };
 }

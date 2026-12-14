@@ -11,7 +11,7 @@ Pixel Sign Studio is an Electron desktop app for the 64 × 16 B.K. Light LED Fun
 ## Code map
 
 - `studio.js` wires the editor, playback, and send actions. `index.html` and `style.css` define the UI.
-- `scene-editor.js` handles local composition state and layer controls. `scene-render.js` renders backgrounds, text, and logos into the common preview and send pipeline.
+- `scene-editor.js` handles local composition state and layer controls. `scene-render.js` renders backgrounds, text, and logos into the common preview and send pipeline. `shader-background.js` compiles the single ShaderToy Image pass to WebGL 2 and provides frames to the composition renderer.
 - `media.js`, `text3d.js`, `timeline.js`, and `video.js` handle 64 × 16 rendering, 3D text, frame timing, and video sampling.
 - `bluetooth.js` handles panel discovery and writes, including acknowledgments for uploads. `main.cjs` and `preload.cjs` bridge the Electron Bluetooth picker.
 - `debug.js` keeps a bounded local log and exports it on request. Avoid recording media contents or hardware identifiers in diagnostics.

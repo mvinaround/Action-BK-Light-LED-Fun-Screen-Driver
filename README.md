@@ -26,6 +26,12 @@ Choose **Compose** and load a starting design or start from a blank canvas. Set 
 
 **Presets** includes Sunset drive, Starfield, Equalizer, Pixel rain, and Neon plasma. These effects also work as backgrounds in Compose. Export a still scene as PNG or an animated scene as GIF, or send either directly to the sign.
 
+## ShaderToy backgrounds
+
+In **Compose → Background → Style → ShaderToy**, choose a built-in shader or paste GLSL from a ShaderToy **Image** pass, then select **Apply shader**. The app renders it locally through WebGL 2 behind the composition layers. Export and upload use the rendered 64 × 16 frames. No ShaderToy account or API key is needed.
+
+Supported inputs include `iResolution`, `iTime`, `iTimeDelta`, `iFrame`, `iFrameRate`, `iDate`, and one optional image texture on `iChannel0`. `iMouse` is zero for offline rendering. Use the extra `iLoopDuration` uniform to sync an effect to the selected loop length. Buffer passes, cubemaps, sound, and video channels require adapting the original shader into a single Image pass. Paste shaders you have permission to reuse.
+
 ## Animation and video tools
 
 - **3D text** extrudes the text and animates it with Spin, Tilt, or Tumble. Set color, depth, speed, and frame rate before previewing.

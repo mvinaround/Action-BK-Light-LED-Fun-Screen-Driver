@@ -48,6 +48,16 @@
               </div>
               <label for="bg-direction">Gradient direction</label><select id="bg-direction"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option><option value="diagonal">Diagonal</option></select>
               <div id="bg-image-field"><label for="bg-image">Background image</label><input id="bg-image" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp"></div>
+              <div id="shader-field" hidden>
+                <label for="shader-preset">Shader</label><select id="shader-preset"></select>
+                <label for="shader-code">ShaderToy Image code</label>
+                <textarea id="shader-code" rows="8" spellcheck="false" autocapitalize="off" aria-describedby="shader-help"></textarea>
+                <small id="shader-help">Paste a single GLSL <code>mainImage</code> pass. The texture slot maps to <code>iChannel0</code>.</small>
+                <label for="shader-texture">Channel 0 texture (optional)</label><input id="shader-texture" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp">
+                <button id="shader-clear-texture" type="button" hidden>Clear texture</button>
+                <button id="shader-apply" type="button" class="outline">Apply shader</button>
+                <p id="shader-status" role="status" hidden></p>
+              </div>
               <label for="bg-strength">Brightness</label><input id="bg-strength" type="range" min="0" max="100">
             </div>
           </details>

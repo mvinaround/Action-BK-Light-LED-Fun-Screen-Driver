@@ -1,3 +1,4 @@
+import { shaders, prepareShader } from './shader-background.js';
 import { frameTiming } from './timeline.js';
 import { frame, WIDTH, HEIGHT } from './media.js';
 
@@ -98,11 +99,13 @@ export function effectAnimation(name, speed, fps) {
   })) };
 }
 
-function drawBackground(ctx, background, images, t) {
+function drawBackground(ctx, background, images, t, shaderFrame) {
   const { style, a, b, direction, image, strength } = background;
   ctx.save();
   ctx.globalAlpha = strength / 100;
-  if (images.has(image) && style === 'Image') {
+  if (shaderFrame) {
+    ctx.drawImage(shaderFrame, 0, 0, WIDTH, HEIGHT);
+  } else if (images.has(image) && style === 'Image') {
     const source = images.get(image);
     const scale = Math.max(WIDTH / source.width, HEIGHT / source.height);
     const width = source.width * scale, height = source.height * scale;
@@ -171,10 +174,15 @@ function drawLayer(ctx, layer, images, time, crisp) {
 }
 
 export function renderScene(scene, images, speed, fps) {
-  const continuous = Object.hasOwn(effects, scene.background.style) ||
+  const shaderBackground = scene.background.style === 'ShaderToy';
+  const continuous = shaderBackground || Object.hasOwn(effects, scene.background.style) ||
     scene.layers.some(layer => layer.visible && layer.motion !== 'Still');
   const duration = scene.duration * 1000 * (5 / speed);
   const { count, delay } = continuous ? frameTiming(duration, fps) : { count: 1, delay: duration };
+  const scale = scene.antialias === 'supersampled' ? SAMPLE_SCALE : 1;
+  const shader = shaderBackground
+    ? prepareShader(scene.background.shaderCode || shaders['Warp grid'], WIDTH * scale, HEIGHT * scale, count, delay, images.get(scene.background.shaderTexture))
+    : undefined;
   return { frames: Array.from({ length: count }, (_, index) => {
     const t = index / count;
     return {
@@ -188,7 +196,7 @@ export function renderScene(scene, images, speed, fps) {
           target.fillRect(0, 0, WIDTH, HEIGHT);
         }
         target.imageSmoothingEnabled = !crisp;
-        drawBackground(target, scene.background, images, t);
+        drawBackground(target, scene.background, images, t, shader?.(index));
         scene.layers.forEach(layer => drawLayer(target, layer, images, t, crisp));
         target.restore();
         if (useSupersampling) {
