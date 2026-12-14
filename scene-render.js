@@ -181,7 +181,10 @@ export function renderScene(scene, images, speed, fps) {
   const { count, delay } = continuous ? frameTiming(duration, fps) : { count: 1, delay: duration };
   const scale = scene.antialias === 'supersampled' ? SAMPLE_SCALE : 1;
   const shader = shaderBackground
-    ? prepareShader(scene.background.shaderCode || shaders['Warp grid'], WIDTH * scale, HEIGHT * scale, count, delay, images.get(scene.background.shaderTexture))
+    ? prepareShader(scene.background.shaderCode || shaders['Warp grid'], {
+      width: WIDTH * scale, height: HEIGHT * scale, count, delay,
+      texture: images.get(scene.background.shaderTexture), speed: scene.background.shaderSpeed ?? 1
+    })
     : undefined;
   return { frames: Array.from({ length: count }, (_, index) => {
     const t = index / count;

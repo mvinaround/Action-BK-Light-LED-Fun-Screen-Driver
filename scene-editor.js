@@ -76,6 +76,8 @@ export function createSceneEditor(onChange) {
   const shaderCode = byId('shader-code');
   const shaderPreset = byId('shader-preset');
   const shaderStatus = byId('shader-status');
+  const shaderSpeed = byId('shader-speed');
+  const shaderSpeedValue = byId('shader-speed-value');
 
   function shaderFeedback(text = '', error = false) {
     shaderStatus.hidden = !text;
@@ -85,6 +87,8 @@ export function createSceneEditor(onChange) {
   function syncShader() {
     shaderCode.value = scene.background.shaderCode || shaders['Warp grid'];
     shaderPreset.value = scene.background.shaderName || 'Warp grid';
+    shaderSpeed.value = scene.background.shaderSpeed ?? 1;
+    shaderSpeedValue.value = `${shaderSpeed.valueAsNumber.toFixed(1)}×`;
     byId('shader-clear-texture').hidden = !scene.background.shaderTexture;
     shaderFeedback();
   }
@@ -317,6 +321,13 @@ export function createSceneEditor(onChange) {
   shaderCode.oninput = () => {
     shaderPreset.value = 'Custom';
     shaderFeedback();
+  };
+  shaderSpeed.oninput = () => {
+    shaderSpeedValue.value = `${shaderSpeed.valueAsNumber.toFixed(1)}×`;
+  };
+  shaderSpeed.onchange = () => {
+    scene.background.shaderSpeed = shaderSpeed.valueAsNumber;
+    changed();
   };
   byId('shader-apply').onclick = () => applyShader(shaderCode.value, shaderPreset.value);
 
