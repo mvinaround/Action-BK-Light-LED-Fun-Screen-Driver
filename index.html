@@ -50,6 +50,14 @@
               <div id="bg-image-field"><label for="bg-image">Background image</label><input id="bg-image" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp"></div>
               <div id="shader-field" hidden>
                 <label for="shader-preset">Shader</label><select id="shader-preset"></select>
+                <label for="shader-framing">Shader framing</label>
+                <select id="shader-framing" aria-describedby="shader-framing-help">
+                  <option value="auto">Auto</option>
+                  <option value="native">Native panel (4:1)</option>
+                  <option value="crop">Fill · center-crop 16:9</option>
+                  <option value="stretch">Stretch · keep all of 16:9</option>
+                </select>
+                <small id="shader-framing-help">Auto renders built-in shaders at 4:1 and center-crops imported shaders from 16:9.</small>
                 <div class="slider-label"><label for="shader-speed">Shader speed</label><output id="shader-speed-value" for="shader-speed">1.0×</output></div>
                 <input id="shader-speed" type="range" min="0" max="3" step="0.1" value="1" aria-describedby="shader-speed-help">
                 <small id="shader-speed-help">Changes shader motion within the current loop.</small>

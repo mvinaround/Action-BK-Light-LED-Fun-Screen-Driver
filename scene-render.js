@@ -99,12 +99,18 @@ export function effectAnimation(name, speed, fps) {
   })) };
 }
 
-function drawBackground(ctx, background, images, t, shaderFrame) {
+function drawBackground(ctx, background, images, t, shaderFrame, framing) {
   const { style, a, b, direction, image, strength } = background;
   ctx.save();
   ctx.globalAlpha = strength / 100;
   if (shaderFrame) {
-    ctx.drawImage(shaderFrame, 0, 0, WIDTH, HEIGHT);
+    if (framing === 'crop') {
+      const height = shaderFrame.width * HEIGHT / WIDTH;
+      const top = (shaderFrame.height - height) / 2;
+      ctx.drawImage(shaderFrame, 0, top, shaderFrame.width, height, 0, 0, WIDTH, HEIGHT);
+    } else {
+      ctx.drawImage(shaderFrame, 0, 0, WIDTH, HEIGHT);
+    }
   } else if (images.has(image) && style === 'Image') {
     const source = images.get(image);
     const scale = Math.max(WIDTH / source.width, HEIGHT / source.height);
@@ -180,9 +186,12 @@ export function renderScene(scene, images, speed, fps, firstFrameOnly = false) {
   const duration = scene.duration * 1000 * (5 / speed);
   const { count, delay } = continuous ? frameTiming(duration, fps) : { count: 1, delay: duration };
   const scale = scene.antialias === 'supersampled' ? SAMPLE_SCALE : 1;
+  const shaderFraming = scene.background.shaderFraming ?? 'auto';
+  const framing = shaderFraming === 'auto' ? (scene.background.shaderName === 'Custom' ? 'crop' : 'native') : shaderFraming;
+  const shaderHeight = framing === 'native' ? HEIGHT : WIDTH * 9 / 16;
   const shader = shaderBackground
     ? prepareShader(scene.background.shaderCode || shaders['Warp grid'], {
-      width: WIDTH * scale, height: HEIGHT * scale, count, delay,
+      width: WIDTH * scale, height: shaderHeight * scale, count, delay,
       texture: images.get(scene.background.shaderTexture), speed: scene.background.shaderSpeed ?? 1,
       startFrame: Math.max(0, Math.min(count - 1, scene.background.shaderStartFrame ?? 0))
     })
@@ -200,7 +209,7 @@ export function renderScene(scene, images, speed, fps, firstFrameOnly = false) {
           target.fillRect(0, 0, WIDTH, HEIGHT);
         }
         target.imageSmoothingEnabled = !crisp;
-        drawBackground(target, scene.background, images, t, shader?.(index));
+        drawBackground(target, scene.background, images, t, shader?.(index), framing);
         scene.layers.forEach(layer => drawLayer(target, layer, images, t, crisp));
         target.restore();
         if (useSupersampling) {

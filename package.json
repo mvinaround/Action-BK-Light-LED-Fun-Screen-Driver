@@ -1,7 +1,7 @@
 {
   "name": "pixel-sign-studio",
   "productName": "Pixel Sign Studio",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Animation editor and Bluetooth uploader for the 64 × 16 B.K. Light LED Fun Screen",
   "main": "main.cjs",
   "private": true,
