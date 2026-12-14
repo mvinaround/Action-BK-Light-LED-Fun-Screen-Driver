@@ -13,6 +13,11 @@ Try **Scrolling text** or **Presets**, or open a local image or GIF under **Imag
 
 **Upload for standalone playback** encodes the composition as a looping GIF or a PNG. It waits for the sign’s transfer confirmation. This mode requires iPixel-compatible upload support in the sign’s firmware. If the sign fails to confirm, reconnect and select **Stream live from this app**. Live streaming uses full RGB frames at about 4 FPS when the link can keep up and requires the app to stay open. The editor previews at the animation’s authored speed.
 
+## Bluetooth troubleshooting
+
+- If the sign is missing, close the phone app, disconnect the sign from any other computer, and unplug and reconnect its USB power with the picker open. On macOS, check **System Settings → Privacy & Security → Bluetooth** for Pixel Sign Studio.
+- If the sign appears but connection fails, copy the exact status and save the **Debug console** log. The log shows whether discovery, opening the Bluetooth link, finding the panel service, or finding the write characteristic failed.
+
 ## Animation and video tools
 
 - **3D text** extrudes the text and animates it with Spin, Tilt, or Tumble. Set color, depth, speed, and frame rate before previewing.

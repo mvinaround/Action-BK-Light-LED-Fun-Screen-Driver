@@ -27,22 +27,51 @@ export function makeUploadWindows(bytes, animated) {
   return windows;
 }
 
-export async function connectSign(onDisconnect, onSelected) {
+export async function connectSign(onDisconnect, onSelected, onStage = () => {}) {
   if (!navigator.bluetooth) throw new Error('Bluetooth is unavailable. Open the desktop app on a computer with Bluetooth.');
   const device = await navigator.bluetooth.requestDevice({
     acceptAllDevices: true, optionalServices: [serviceId]
   });
   onSelected();
-  try {
+
+  let stage;
+  let timer;
+  const open = async () => {
+    stage = 'Open Bluetooth link';
+    onStage(stage);
     const server = await device.gatt.connect();
+    stage = 'Find LED panel service';
+    onStage(stage);
     const service = await server.getPrimaryService(serviceId);
+    stage = 'Find LED write characteristic';
+    onStage(stage);
     const writer = await service.getCharacteristic(writeId);
-    device.addEventListener('gattserverdisconnected', onDisconnect, { once:true });
+    if (!device.gatt.connected) throw new Error('The sign disconnected during setup.');
+    if (!writer.properties.write && !writer.properties.writeWithoutResponse) {
+      throw new Error('The panel characteristic does not allow writes.');
+    }
     return { device, service, writer };
+  };
+  try {
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Timed out after 15 seconds.')), 15_000);
+    });
+    const connection = open();
+    const link = await Promise.race([connection, timeout]).catch(error => {
+      // A late GATT connection after a timeout must release the peripheral.
+      connection.then(() => device.gatt.disconnect(), () => device.gatt.disconnect());
+      throw error;
+    });
+    device.addEventListener('gattserverdisconnected', onDisconnect, { once: true });
+    return link;
   } catch (error) {
     device.gatt.disconnect();
-    if (error.name === 'NotFoundError') throw new Error('This device does not offer the B.K. Light Bluetooth service.');
-    throw error;
+    const hint = stage === 'Open Bluetooth link'
+      ? 'Close the phone app, power-cycle the sign, then retry.'
+      : 'Check that you selected the B.K. Light sign.';
+    throw new Error(`${stage}: ${error.message} ${hint}`, { cause: error });
+  } finally {
+    clearTimeout(timer);
   }
 }
 

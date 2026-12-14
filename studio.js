@@ -298,7 +298,8 @@ byId('export').onclick = async () => {
   }
 };
 
-let seenDevices;
+let seenDevices = 0;
+let pickerOutcome;
 window.signPicker?.listen(devices => {
   if (devices.length !== seenDevices) debug(`Bluetooth scan lists ${devices.length} device(s).`);
   seenDevices = devices.length;
@@ -311,6 +312,7 @@ window.signPicker?.listen(devices => {
     button.textContent = device.deviceName && device.deviceName !== device.deviceId
       ? device.deviceName : `Unnamed device · ${device.deviceId.slice(-8)}`;
     button.onclick = () => {
+      pickerOutcome = 'selected';
       picker.close();
       window.signPicker.choose(device.deviceId);
     };
@@ -320,12 +322,13 @@ window.signPicker?.listen(devices => {
   }));
   byId('scanning').hidden = devices.length > 0;
 });
-function cancelPicker() {
+function cancelPicker(reason = 'cancelled') {
+  pickerOutcome = reason;
   picker.close();
   window.signPicker?.choose('');
 }
 picker.oncancel = event => { event.preventDefault(); cancelPicker(); };
-byId('cancel').onclick = cancelPicker;
+byId('cancel').onclick = () => cancelPicker();
 
 connect.onclick = async () => {
   if (link) {
@@ -334,15 +337,22 @@ connect.onclick = async () => {
     return;
   }
   connecting = true;
-  seenDevices = undefined;
+  seenDevices = 0;
+  pickerOutcome = undefined;
   updateControls();
   status('Looking for the sign…');
-  const scanTimeout = window.signPicker && setTimeout(cancelPicker, 40_000);
+  const scanTimeout = window.signPicker && setTimeout(() => cancelPicker('timeout'), 40_000);
   if (window.signPicker) {
     byId('devices').replaceChildren();
+    byId('scanning').textContent = 'Looking for nearby Bluetooth devices…';
     byId('scanning').hidden = false;
     picker.showModal();
   }
+  const scanHint = window.signPicker && setTimeout(() => {
+    if (picker.open && !seenDevices) {
+      byId('scanning').textContent = 'No devices yet. Turn on the sign, close the phone app, and keep the sign close to this computer.';
+    }
+  }, 8000);
   try {
     link = await connectSign(() => {
       streaming = false;
@@ -351,15 +361,23 @@ connect.onclick = async () => {
       updateControls();
     }, () => {
       clearTimeout(scanTimeout);
-      status('Opening the Bluetooth connection…');
-    });
+    }, stage => status(`${stage}…`));
     status(`Connected to ${link.device.name || 'your sign'}`);
     debug(`Panel service opened. Write with response: ${link.writer.properties.write}. Write without response: ${link.writer.properties.writeWithoutResponse}.`);
   } catch (error) {
-    if (error.name === 'NotFoundError') status('No sign selected. Check power and Bluetooth, then try again.');
-    else status(error.message || 'Could not connect to the sign.', true);
+    debug(`Bluetooth request failed (${error.cause?.name || error.name}): ${error.cause?.message || error.message}`, 'error');
+    if (pickerOutcome === 'cancelled') status('Connection cancelled');
+    else if (pickerOutcome === 'timeout') {
+      status(seenDevices ? 'Scan timed out before a device was selected.' :
+        'No Bluetooth devices found. Check Bluetooth permissions and power-cycle the sign, then retry.', true);
+    } else if (error.name === 'NotFoundError') {
+      status('Bluetooth discovery stopped. Check that Bluetooth is on and Pixel Sign Studio has Bluetooth permission.', true);
+    } else if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
+      status('Bluetooth access was blocked. Check the app’s Bluetooth permission in system settings.', true);
+    } else status(error.message || 'Could not connect to the sign.', true);
   } finally {
     clearTimeout(scanTimeout);
+    clearTimeout(scanHint);
     if (picker.open) picker.close();
     connecting = false;
     updateControls();
