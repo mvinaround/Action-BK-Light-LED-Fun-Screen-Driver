@@ -29,7 +29,7 @@ Choose **Compose** and load a starting design or start from a blank canvas. Set 
 ## Animation and video tools
 
 - **3D text** extrudes the text and animates it with Spin, Tilt, or Tumble. Set color, depth, speed, and frame rate before previewing.
-- **Frame rate** offers automatic timing or a 2–30 fps target for preview and exported/uploaded animations. Explicit rates use a fixed frame interval in preview. Standalone uploads match that timing by default and report the encoded GIF rate before sending. GIF timing has 10 ms precision, and the panel firmware determines actual playback. Live Bluetooth streaming targets up to 4 fps and reports the measured send rate.
+- **Frame rate** offers automatic timing or a 2–50 fps target for preview and exported/uploaded animations. Explicit rates use a fixed frame interval in preview. Standalone uploads match that timing by default and report the encoded GIF rate before sending. GIF timing has 10 ms precision, and the panel firmware determines actual playback. Live Bluetooth streaming targets up to 4 fps and reports the measured send rate.
 - **Video loop** opens local video files supported by the installed Electron build. Select start and end times, Fit, Fill / crop, or Stretch, and Forward, Reverse, or Ping-pong. Choose **Build loop**, then preview, export as a silent GIF, or send. Automatic uses 12 fps for video. Each loop has a 300-frame limit. Try WebM if a video codec is unavailable.
 - **Debug console** shows local, timestamped editor events, Bluetooth connection status, upload acknowledgments, and errors. Use **Save log** to export the current session log.
 
