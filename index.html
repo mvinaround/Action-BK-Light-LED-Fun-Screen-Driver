@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'">
+  <title>Pixel Sign Studio</title>
+</head>
+<body>
+  <header class="masthead"><span class="mark" aria-hidden="true">⠿</span> Pixel Sign Studio</header>
+  <main>
+    <div class="connect-row"><button id="show-debug">Debug console</button><button id="connect" class="outline">Connect sign</button></div>
+    <h1>Animation studio</h1>
+    <nav aria-label="Animation type">
+      <button data-mode="text" aria-pressed="true">Scrolling text</button>
+      <button data-mode="text3d" aria-pressed="false">3D text</button>
+      <button data-mode="preset" aria-pressed="false">Presets</button>
+      <button data-mode="file" aria-pressed="false">Image / GIF</button>
+      <button data-mode="video" aria-pressed="false">Video loop</button>
+    </nav>
+    <div class="workspace">
+      <section aria-label="LED preview and playback">
+        <div class="bezel">
+          <div class="bezel-top"><span>LED Preview</span><span>64 × 16</span></div>
+          <canvas id="preview" width="1024" height="256" aria-label="64 by 16 LED preview"></canvas>
+        </div>
+        <div class="actions">
+          <button id="play" class="outline">▶ &nbsp; Play</button>
+          <button id="export" hidden>Export GIF</button>
+          <button id="send" class="primary" disabled>↑ &nbsp; Send to sign</button>
+        </div>
+        <p id="output-info" class="output-info" aria-live="polite"></p>
+      </section>
+      <aside aria-label="Animation settings">
+        <div id="text-panel">
+          <label for="message">Text</label>
+          <input id="message" maxlength="80" value="HELLO" autocomplete="off">
+          <label for="color">Color</label>
+          <input id="color" type="color" value="#49ef24">
+        </div>
+        <div id="text3d-panel" hidden>
+          <label for="message3d">Text</label>
+          <input id="message3d" maxlength="24" value="PIXEL" autocomplete="off">
+          <label for="color3d">Color</label>
+          <input id="color3d" type="color" value="#49ef24">
+          <div class="field-pair">
+            <div><label for="motion3d">Motion</label><select id="motion3d"><option value="spin">Spin</option><option value="tilt">Tilt</option><option value="tumble">Tumble</option></select></div>
+            <div><label for="depth3d">Depth</label><input id="depth3d" type="number" min="1" max="8" value="4"></div>
+          </div>
+        </div>
+        <div id="preset-panel" hidden>
+          <label for="preset">Animation</label>
+          <select id="preset"><option>Aurora</option><option>Rainbow sweep</option><option>Heartbeat</option></select>
+        </div>
+        <div id="file-panel" hidden>
+          <label for="file">Image or animated GIF</label>
+          <input id="file" type="file" accept=".gif,.png,.jpg,.jpeg,.webp,.bmp">
+          <label for="fit">Fit to panel</label>
+          <select id="fit"><option value="contain">Fit with black edges</option><option value="cover">Fill and crop</option></select>
+          <small id="file-info">Choose a GIF, PNG, JPEG, WebP or BMP.</small>
+        </div>
+        <div id="video-panel" hidden>
+          <label for="video-file">Video file</label>
+          <input id="video-file" type="file" accept=".mp4,.mov,.webm,.m4v,.mkv,video/*">
+          <div class="field-pair">
+            <div><label for="video-in">Start (s)</label><input id="video-in" type="number" min="0" step="0.01" value="0" disabled></div>
+            <div><label for="video-out">End (s)</label><input id="video-out" type="number" min="0" step="0.01" disabled></div>
+          </div>
+          <div class="field-pair">
+            <div><label for="video-fit">Resize</label><select id="video-fit"><option value="contain">Fit</option><option value="cover">Fill / crop</option><option value="stretch">Stretch</option></select></div>
+            <div><label for="video-loop">Loop</label><select id="video-loop"><option value="forward">Forward</option><option value="reverse">Reverse</option><option value="pingpong">Ping-pong</option></select></div>
+          </div>
+          <small id="video-info" role="status">Choose an MP4 or WebM to start.</small>
+          <button type="button" class="outline build-loop" id="build-loop" disabled>Build loop</button>
+        </div>
+        <div id="speed-controls">
+        <div class="speed-label"><label for="speed">Speed</label><output id="speed-value" for="speed">5</output></div>
+        <input id="speed" type="range" min="1" max="9" value="5">
+        <div class="range-labels"><span>Slower</span><span>Faster</span></div>
+        </div>
+        <label for="fps">Frame rate</label>
+        <select id="fps">
+          <option value="source">Automatic</option>
+          <option value="2">2 fps</option><option value="4">4 fps</option><option value="6">6 fps</option>
+          <option value="8">8 fps</option><option value="10">10 fps</option><option value="12">12 fps</option>
+          <option value="15">15 fps</option><option value="20">20 fps</option><option value="24">24 fps</option><option value="30">30 fps</option>
+        </select>
+        <label for="delivery">Send mode</label>
+        <select id="delivery"><option value="upload">Upload for standalone playback</option><option value="live">Stream live from this app</option></select>
+      </aside>
+    </div>
+    <footer><span id="indicator" aria-hidden="true"></span><strong>Sign</strong><span id="status" role="status">Not connected</span></footer>
+  </main>
+  <dialog id="debug-dialog" aria-labelledby="debug-title">
+    <div class="debug-header"><h2 id="debug-title">Debug console</h2><button id="close-debug">Close</button></div>
+    <div class="debug-actions"><button id="download-debug">Save log</button><button id="clear-debug">Clear</button></div>
+    <pre id="debug-log" tabindex="0" aria-label="Diagnostic messages"></pre>
+  </dialog>
+  <dialog id="picker" aria-labelledby="picker-title">
+    <h2 id="picker-title">Choose your sign</h2>
+    <p>Power on the sign and close the phone app before connecting.</p>
+    <ul id="devices"></ul>
+    <p id="scanning">Looking for nearby Bluetooth devices…</p>
+    <button id="cancel" class="outline">Cancel</button>
+  </dialog>
+  <script type="module" src="/studio.js"></script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+# Pixel Sign Studio
+
+Desktop animation editor for the 64 × 16 B.K. Light LED Fun Screen sold by Action.
+
+## Open the app
+
+- **macOS:** Unzip the Apple silicon or Intel build and open Pixel Sign Studio.app. The app is ad hoc signed and has no Apple notarization. macOS may ask for Bluetooth permission on the first attempt to connect.
+- **Windows x64:** Extract the entire ZIP into one folder and run Pixel Sign Studio.exe. The executable is unsigned.
+
+Power the sign by USB, turn on Bluetooth on the computer, and close the phone app to free the sign’s Bluetooth connection. Choose **Connect sign** and select your sign in the list. If the advertising name is unfamiliar, power the sign off and back on to identify it.
+
+Try **Scrolling text** or **Presets**, or open a local image or GIF under **Image / GIF**. Use **Play** to preview and **Send to sign** to transfer.
+
+**Upload for standalone playback** encodes the composition as a looping GIF or a PNG. It waits for the sign’s transfer confirmation. This mode requires iPixel-compatible upload support in the sign’s firmware. If the sign fails to confirm, reconnect and select **Stream live from this app**. Live streaming uses full RGB frames at about 4 FPS when the link can keep up and requires the app to stay open. The editor previews at the animation’s authored speed.
+
+## Animation and video tools
+
+- **3D text** extrudes the text and animates it with Spin, Tilt, or Tumble. Set color, depth, speed, and frame rate before previewing.
+- **Frame rate** offers automatic timing or a 2–30 fps target for preview and exported/uploaded animations. GIF stores time in centiseconds, and the panel firmware determines actual playback. Live Bluetooth streaming targets up to 4 fps.
+- **Video loop** opens local video files supported by the installed Electron build. Select start and end times, Fit, Fill / crop, or Stretch, and Forward, Reverse, or Ping-pong. Choose **Build loop**, then preview, export as a silent GIF, or send. Automatic uses 12 fps for video. Each loop has a 300-frame limit. Try WebM if a video codec is unavailable.
+- **Debug console** shows local, timestamped editor events, Bluetooth connection status, upload acknowledgments, and errors. Use **Save log** to export the current session log.
+
+Both send modes target 64 × 16 panels. Actual device transfer and Windows runtime behavior require hardware verification.
+
+## Build from source
+
+Install Node.js 24 and run:
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+To package a release, run one of these commands after building:
+
+```sh
+npx electron-packager . "Pixel Sign Studio" --platform=darwin --arch=arm64,x64 --app-bundle-id=local.pixelsign.studio --extend-info=bluetooth-info.plist --asar --out=release
+npx electron-packager . "Pixel Sign Studio" --platform=win32 --arch=x64 --asar --out=release
+```
+
+For macOS, sign the resulting app bundle after packaging. The distributed builds use an ad hoc signature.
+
+## Protocol references
+
+- [B.K. Light 64 × 16 reverse-engineered toolkit](https://github.com/mvinaround/Dutch-LED-thing-from-action) documents the full-frame Bluetooth command.
+- [led-send](https://github.com/o-valo/led-send) uses [pypixelcolor](https://github.com/lucagoc/pypixelcolor), the reference for the PNG/GIF upload framing and acknowledgements.

@@ -1,0 +1,415 @@
+import './style.css';
+import { WIDTH, HEIGHT, textAnimation, presetAnimation, importMedia, encodeMedia } from './media.js';
+import { text3dAnimation } from './text3d.js';
+import { debug, downloadFile } from './debug.js';
+import { durationOf, sampleFrames } from './timeline.js';
+import { makeVideoLoop, withVideo } from './video.js';
+import { connectSign, sendLiveFrame, uploadMedia } from './bluetooth.js';
+
+const byId = id => document.getElementById(id);
+const preview = byId('preview').getContext('2d');
+const modeButtons = [...document.querySelectorAll('[data-mode]')];
+const picker = byId('picker');
+const play = byId('play');
+const send = byId('send');
+const connect = byId('connect');
+let mode = 'text';
+let animation;
+let playing = false;
+let start = 0;
+let link;
+let connecting = false;
+let sending = false;
+let streaming = false;
+let busyLoading = false;
+let importVersion = 0;
+let videoTask;
+let videoFile;
+let videoDuration;
+let exporting = false;
+let settingsTimer;
+
+const fpsChoice = () => Number(byId('fps').value) || undefined;
+
+function status(message, error = false) {
+  byId('status').textContent = message;
+  if (!message.startsWith('Uploading…')) debug(message, error ? 'error' : 'info');
+  byId('indicator').className = error ? 'error' : link ? 'connected' : '';
+}
+
+function updateControls() {
+  connect.textContent = link ? 'Disconnect' : connecting ? 'Connecting…' : 'Connect sign';
+  connect.disabled = connecting || sending;
+  play.textContent = playing ? 'Ⅱ  Pause' : '▶  Play';
+  play.disabled = busyLoading || !animation || animation.frames.length < 2;
+  send.textContent = streaming ? '■  Stop streaming' : sending ? 'Sending…' : '↑  Send to sign';
+  send.disabled = !link || sending || (!streaming && (!animation || busyLoading));
+  byId('delivery').disabled = sending || streaming;
+  byId('export').hidden = !animation || animation.frames.length < 2;
+  byId('export').disabled = busyLoading || exporting;
+  byId('build-loop').disabled = !videoDuration || busyLoading;
+  if (animation) {
+    const { frames, duration } = animation;
+    const rate = (frames.length * 1000 / duration).toFixed(1);
+    byId('output-info').textContent = frames.length === 1 ? '64 × 16 still image' :
+      `64 × 16 · ${frames.length} frames · ${(duration / 1000).toFixed(2)} s · ${rate} fps average`;
+  } else {
+    byId('output-info').textContent = '';
+  }
+}
+
+function draw(rgba) {
+  preview.fillStyle = '#141615';
+  preview.fillRect(0, 0, 1024, 256);
+  for (let i = 0; i < WIDTH * HEIGHT; i++) {
+    const red = rgba?.[4 * i] || 0;
+    const green = rgba?.[4 * i + 1] || 0;
+    const blue = rgba?.[4 * i + 2] || 0;
+    const x = (i % WIDTH) * 16 + 8;
+    const y = Math.floor(i / WIDTH) * 16 + 8;
+    preview.fillStyle = red || green || blue ? `rgb(${red},${green},${blue})` : '#353836';
+    preview.beginPath();
+    preview.arc(x, y, 5.4, 0, 2 * Math.PI);
+    preview.fill();
+  }
+}
+
+function frameAt(source, elapsed) {
+  let remaining = elapsed % source.duration;
+  for (const frame of source.frames) {
+    if (remaining < frame.delay) return frame.rgba;
+    remaining -= frame.delay;
+  }
+  return source.thumbnail;
+}
+
+let lastFrame;
+function repaint(time) {
+  const rgba = animation && (playing ? frameAt(animation, Math.max(0, time - start)) : animation.thumbnail);
+  if (lastFrame !== rgba) {
+    lastFrame = rgba;
+    draw(rgba);
+  }
+  requestAnimationFrame(repaint);
+}
+
+function applyAnimation(next) {
+  next.thumbnail ??= next.frames[0].rgba;
+  next.duration = durationOf(next.frames);
+  animation = next;
+  start = performance.now();
+}
+
+async function refresh() {
+  clearTimeout(settingsTimer);
+  if (mode === 'video') return;
+  const version = ++importVersion;
+  const speed = Number(byId('speed').value);
+  byId('speed-value').value = speed;
+  animation = undefined;
+  busyLoading = false;
+  try {
+    let next;
+    if (mode === 'text' && byId('message').value.trim()) {
+      next = textAnimation(byId('message').value, byId('color').value, speed);
+    } else if (mode === 'text3d' && byId('message3d').value.trim()) {
+      const depth = Math.max(1, Math.min(8, Number(byId('depth3d').value) || 4));
+      next = text3dAnimation(byId('message3d').value, byId('color3d').value, depth, byId('motion3d').value, speed, fpsChoice() || 12);
+    } else if (mode === 'preset') {
+      next = presetAnimation(byId('preset').value, speed);
+    } else if (mode === 'file' && byId('file').files.length) {
+      const file = byId('file').files[0];
+      busyLoading = true;
+      byId('file-info').textContent = 'Preparing preview…';
+      updateControls();
+      const frames = await importMedia(file, byId('fit').value);
+      if (version !== importVersion) return;
+      for (const frame of frames) frame.delay = Math.max(20, Math.round(frame.delay * 5 / speed / 10) * 10);
+      byId('file-info').textContent = `${frames.length} ${frames.length === 1 ? 'frame' : 'frames'} · 64 × 16 output`;
+      next = { frames, thumbnail: frames[0].rgba };
+    }
+    if (next) {
+      if (mode !== 'text3d' && fpsChoice() && next.frames.length > 1) {
+        if (durationOf(next.frames) * fpsChoice() > 600_000) {
+          throw new Error('Choose a lower frame rate to fit 600 output frames.');
+        }
+        next.frames = sampleFrames(next.frames, fpsChoice());
+      }
+      applyAnimation(next);
+      debug(`Prepared ${mode} preview with ${next.frames.length} frame(s).`);
+    }
+  } catch (error) {
+    if (version !== importVersion) return;
+    if (mode === 'file') byId('file-info').textContent = error.message || 'This file could not be opened.';
+    debug(error.message || 'Preparing preview failed.', 'error');
+  }
+  busyLoading = false;
+  start = performance.now();
+  updateControls();
+}
+
+for (const button of modeButtons) {
+  button.onclick = () => {
+    if (mode === button.dataset.mode) return;
+    if (mode === 'video') {
+      videoTask?.abort();
+      busyLoading = false;
+      if (!videoDuration) videoFile = undefined;
+    }
+    mode = button.dataset.mode;
+    for (const item of modeButtons) {
+      const selected = item === button;
+      item.setAttribute('aria-pressed', selected);
+      byId(`${item.dataset.mode}-panel`).hidden = !selected;
+    }
+    playing = false;
+    byId('speed-controls').hidden = mode === 'video';
+    if (mode === 'video') {
+      importVersion++;
+      animation = undefined;
+      if (videoDuration) byId('video-info').textContent = 'Select Build loop to prepare the selected clip.';
+      else {
+        byId('video-file').value = '';
+        byId('video-info').textContent = 'Choose an MP4 or WebM to start.';
+      }
+      updateControls();
+    } else refresh();
+  };
+}
+
+for (const id of ['message', 'color', 'preset', 'file', 'fit']) byId(id).addEventListener('input', refresh);
+for (const id of ['message3d', 'color3d', 'depth3d', 'motion3d']) {
+  byId(id).addEventListener('input', () => {
+    clearTimeout(settingsTimer);
+    settingsTimer = setTimeout(refresh, 150);
+  });
+}
+byId('fps').onchange = () => mode === 'video' ? invalidateVideo() : refresh();
+byId('speed').oninput = () => { byId('speed-value').value = byId('speed').value; };
+byId('speed').onchange = refresh;
+play.onclick = () => {
+  playing = !playing;
+  start = performance.now();
+  updateControls();
+};
+
+const videoInfo = byId('video-info');
+const timeIn = byId('video-in');
+const timeOut = byId('video-out');
+
+function invalidateVideo() {
+  if (!videoDuration) return;
+  videoTask?.abort();
+  busyLoading = false;
+  animation = undefined;
+  playing = false;
+  videoInfo.textContent = 'Settings changed. Select Build loop to update the preview.';
+  updateControls();
+}
+
+for (const id of ['video-in', 'video-out', 'video-fit', 'video-loop']) {
+  byId(id).addEventListener('input', invalidateVideo);
+}
+
+byId('video-file').onchange = async () => {
+  videoTask?.abort();
+  const task = videoTask = new AbortController();
+  videoFile = byId('video-file').files[0];
+  videoDuration = undefined;
+  timeIn.disabled = timeOut.disabled = true;
+  animation = undefined;
+  playing = false;
+  busyLoading = Boolean(videoFile);
+  updateControls();
+  videoInfo.textContent = videoFile ? 'Reading the clip…' : 'Choose an MP4 or WebM to start.';
+  if (!videoFile) return;
+
+  try {
+    await withVideo(videoFile, task.signal, video => {
+      videoDuration = video.duration;
+      timeIn.value = 0;
+      timeIn.max = timeOut.max = video.duration;
+      timeOut.value = Math.min(video.duration, 5);
+      timeIn.disabled = timeOut.disabled = false;
+      videoInfo.textContent = `${video.videoWidth} × ${video.videoHeight} source · ${video.duration.toFixed(2)} s. Choose a trim and build the loop.`;
+      debug(`Opened a ${video.videoWidth} × ${video.videoHeight} video (${video.duration.toFixed(2)} s).`);
+    });
+  } catch (error) {
+    if (!task.signal.aborted) {
+      videoInfo.textContent = error.message;
+      debug(error.message, 'error');
+    }
+  } finally {
+    if (videoTask === task && mode === 'video') {
+      busyLoading = false;
+      updateControls();
+    }
+  }
+};
+
+byId('build-loop').onclick = async () => {
+  if (!videoFile || !videoDuration || busyLoading) return;
+  videoTask?.abort();
+  const task = videoTask = new AbortController();
+  const options = {
+    start: timeIn.valueAsNumber, end: timeOut.valueAsNumber, fps: fpsChoice() || 12,
+    resize: byId('video-fit').value, direction: byId('video-loop').value
+  };
+  busyLoading = true;
+  playing = false;
+  animation = undefined;
+  updateControls();
+  videoInfo.textContent = 'Preparing the loop…';
+  try {
+    const frames = await withVideo(videoFile, task.signal, video => makeVideoLoop(video, options, task.signal, (done, total) => {
+      videoInfo.textContent = `Decoding frame ${done} of ${total}…`;
+    }));
+    task.signal.throwIfAborted();
+    applyAnimation({ frames });
+    videoInfo.textContent = `Loop ready · ${frames.length} output frames.`;
+    debug(`Built video loop with ${frames.length} frames at a target of ${options.fps} fps (${options.direction}, ${options.resize}).`);
+  } catch (error) {
+    if (!task.signal.aborted) {
+      videoInfo.textContent = error.message;
+      debug(error.message, 'error');
+    }
+  } finally {
+    if (videoTask === task && mode === 'video') {
+      busyLoading = false;
+      updateControls();
+    }
+  }
+};
+
+byId('export').onclick = async () => {
+  if (!animation || exporting) return;
+  exporting = true;
+  const source = animation;
+  updateControls();
+  try {
+    const { bytes } = await encodeMedia(source.frames, true);
+    downloadFile(bytes, 'image/gif', 'pixel-sign-loop.gif');
+    debug(`Exported GIF with ${source.frames.length} frames (${bytes.length} bytes).`);
+  } catch (error) {
+    status(error.message || 'GIF export failed.', true);
+  } finally {
+    exporting = false;
+    updateControls();
+  }
+};
+
+let seenDevices;
+window.signPicker?.listen(devices => {
+  if (devices.length !== seenDevices) debug(`Bluetooth scan lists ${devices.length} device(s).`);
+  seenDevices = devices.length;
+  const list = byId('devices');
+  const focusedId = document.activeElement?.dataset?.device;
+  list.replaceChildren(...devices.map(device => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.dataset.device = device.deviceId;
+    button.textContent = device.deviceName && device.deviceName !== device.deviceId
+      ? device.deviceName : `Unnamed device · ${device.deviceId.slice(-8)}`;
+    button.onclick = () => {
+      picker.close();
+      window.signPicker.choose(device.deviceId);
+    };
+    item.append(button);
+    if (focusedId === device.deviceId) queueMicrotask(() => button.focus());
+    return item;
+  }));
+  byId('scanning').hidden = devices.length > 0;
+});
+function cancelPicker() {
+  picker.close();
+  window.signPicker?.choose('');
+}
+picker.oncancel = event => { event.preventDefault(); cancelPicker(); };
+byId('cancel').onclick = cancelPicker;
+
+connect.onclick = async () => {
+  if (link) {
+    streaming = false;
+    link.device.gatt.disconnect();
+    return;
+  }
+  connecting = true;
+  seenDevices = undefined;
+  updateControls();
+  status('Looking for the sign…');
+  const scanTimeout = window.signPicker && setTimeout(cancelPicker, 40_000);
+  if (window.signPicker) {
+    byId('devices').replaceChildren();
+    byId('scanning').hidden = false;
+    picker.showModal();
+  }
+  try {
+    link = await connectSign(() => {
+      streaming = false;
+      link = undefined;
+      status('Disconnected');
+      updateControls();
+    }, () => {
+      clearTimeout(scanTimeout);
+      status('Opening the Bluetooth connection…');
+    });
+    status(`Connected to ${link.device.name || 'your sign'}`);
+    debug(`Panel service opened. Write with response: ${link.writer.properties.write}. Write without response: ${link.writer.properties.writeWithoutResponse}.`);
+  } catch (error) {
+    if (error.name === 'NotFoundError') status('No sign selected. Check power and Bluetooth, then try again.');
+    else status(error.message || 'Could not connect to the sign.', true);
+  } finally {
+    clearTimeout(scanTimeout);
+    if (picker.open) picker.close();
+    connecting = false;
+    updateControls();
+  }
+};
+
+send.onclick = async () => {
+  if (streaming) {
+    streaming = false;
+    sending = true;
+    updateControls();
+    return;
+  }
+  if (!link || !animation || sending) return;
+  const source = animation;
+  const destination = link;
+
+  try {
+    if (byId('delivery').value === 'live') {
+      streaming = source.frames.length > 1;
+      sending = !streaming;
+      const began = performance.now();
+      const cadence = 1000 / Math.min(4, fpsChoice() || 4);
+      debug(`Live stream rate limit: ${(1000 / cadence).toFixed(0)} fps.`);
+      status(streaming ? `Streaming live at up to ${(1000 / cadence).toFixed(0)} fps. Keep the app open.` : 'Sending image…');
+      updateControls();
+      do {
+        const beganFrame = performance.now();
+        await sendLiveFrame(destination, frameAt(source, beganFrame - began));
+        if (streaming) await new Promise(resolve => setTimeout(resolve, Math.max(0, cadence - (performance.now() - beganFrame))));
+      } while (streaming && link === destination);
+      if (link === destination) status(source.frames.length > 1 ? 'Live stream stopped' : 'Image sent');
+    } else {
+      sending = true;
+      updateControls();
+      status('Preparing upload…');
+      const { bytes, animated } = await encodeMedia(source.frames);
+      debug(`Sending ${animated ? 'GIF' : 'PNG'} with ${bytes.length} bytes.`);
+      await uploadMedia(destination, bytes, animated, fraction => {
+        status(fraction === 1 ? 'Waiting for the sign to confirm…' : `Uploading… ${Math.round(fraction * 100)}%`);
+      }, message => debug(message));
+      status('Upload confirmed by the sign');
+    }
+  } catch (error) {
+    status(error.message || 'Bluetooth transfer failed.', true);
+  } finally {
+    streaming = sending = false;
+    updateControls();
+  }
+};
+
+refresh();
+requestAnimationFrame(repaint);
