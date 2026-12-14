@@ -112,7 +112,7 @@ void main() {
   return instance;
 }
 
-export function prepareShader(code, { width, height, count, delay, texture, speed }) {
+export function prepareShader(code, { width, height, count, delay, texture, speed, startFrame }) {
   const { canvas, gl, program, uniforms } = activeProgram(code);
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
@@ -139,8 +139,9 @@ export function prepareShader(code, { width, height, count, delay, texture, spee
   gl.uniform4f(uniforms.iDate, date.getFullYear(), date.getMonth() + 1, date.getDate(),
     date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds());
   return index => {
-    gl.uniform1f(uniforms.iTime, index * delta * speed);
-    gl.uniform1i(uniforms.iFrame, Math.floor(index * speed + 1e-8));
+    const shaderFrame = startFrame + index * speed;
+    gl.uniform1f(uniforms.iTime, shaderFrame * delta);
+    gl.uniform1i(uniforms.iFrame, Math.floor(shaderFrame + 1e-8));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return canvas;
   };

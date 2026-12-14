@@ -18,6 +18,7 @@ const send = byId('send');
 const connect = byId('connect');
 let mode = 'compose';
 let animation;
+let shaderScrubPreview;
 let playing = false;
 let start = 0;
 let link;
@@ -39,7 +40,19 @@ const averageRate = (count, duration) => (count * 1000 / duration).toFixed(1);
 const colorSettings = createColorControls(() => {
   if (animation) applyAnimation(animation.source, false);
 });
-const sceneEditor = createSceneEditor(() => { if (mode === 'compose') refresh(); });
+const sceneEditor = createSceneEditor(
+  () => { if (mode === 'compose') refresh(); },
+  () => {
+    try {
+      const first = sceneEditor.animation(Number(byId('speed').value), fpsChoice() || 12, true);
+      shaderScrubPreview = renderColors({ ...first, thumbnail: first.frames[0].rgba }, colorSettings()).thumbnail;
+      playing = false;
+      updateControls();
+    } catch (error) {
+      debug(error.message || 'Shader frame preview failed.', 'error');
+    }
+  }
+);
 byId('preset').append(...Object.keys(effects).map(name => new Option(name)));
 
 function status(message, error = false) {
@@ -74,9 +87,9 @@ function updateControls() {
   connect.textContent = link ? 'Disconnect' : connecting ? 'Connecting…' : 'Connect sign';
   connect.disabled = connecting || sending;
   play.textContent = playing ? 'Ⅱ  Pause' : '▶  Play';
-  play.disabled = busyLoading || !animation || animation.frames.length < 2;
+  play.disabled = busyLoading || Boolean(shaderScrubPreview) || !animation || animation.frames.length < 2;
   send.textContent = streaming ? '■  Stop streaming' : sending ? 'Sending…' : '↑  Send to sign';
-  send.disabled = !link || sending || (!streaming && (!animation || busyLoading));
+  send.disabled = !link || sending || (!streaming && Boolean(shaderScrubPreview)) || (!streaming && (!animation || busyLoading));
   const live = byId('delivery').value === 'live';
   byId('delivery').disabled = sending || streaming;
   byId('upload-timing').disabled = sending;
@@ -94,7 +107,7 @@ function updateControls() {
   }
   byId('export').hidden = !animation;
   byId('export').textContent = animation?.frames.length === 1 ? 'Export PNG' : 'Export GIF';
-  byId('export').disabled = busyLoading || exporting;
+  byId('export').disabled = busyLoading || exporting || Boolean(shaderScrubPreview);
   byId('build-loop').disabled = !videoDuration || busyLoading;
   if (animation) {
     const { frames, duration } = animation;
@@ -133,7 +146,7 @@ function frameAt(source, elapsed) {
 
 let lastFrame;
 function repaint(time) {
-  const rgba = animation && (playing ? frameAt(animation, Math.max(0, time - start)) : animation.thumbnail);
+  const rgba = shaderScrubPreview ?? (animation && (playing ? frameAt(animation, Math.max(0, time - start)) : animation.thumbnail));
   if (lastFrame !== rgba) {
     lastFrame = rgba;
     draw(rgba);
@@ -150,6 +163,7 @@ function applyAnimation(next, restart = true) {
 
 async function refresh() {
   clearTimeout(settingsTimer);
+  shaderScrubPreview = undefined;
   if (mode === 'video') return;
   const version = ++importVersion;
   const speed = Number(byId('speed').value);
@@ -207,6 +221,7 @@ for (const button of modeButtons) {
       busyLoading = false;
       if (!videoDuration) videoFile = undefined;
     }
+    shaderScrubPreview = undefined;
     mode = button.dataset.mode;
     for (const item of modeButtons) {
       const selected = item === button;

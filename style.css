@@ -89,7 +89,7 @@ dialog li button { width:100%; text-align:left; margin-bottom:5px; }
 }
 
 #shader-code { display:block; width:100%; min-height:100px; padding:8px; resize:vertical; border:1px solid var(--line); border-radius:8px; background:#fcfaf7; color:inherit; font:12px/1.5 ui-monospace, monospace; }
-#shader-help, #shader-speed-help { display:block; margin:5px 0 10px; }
+#shader-help, #shader-speed-help, #shader-start-help { display:block; margin:5px 0 10px; }
 #shader-field button { margin:0 6px 9px 0; }
 #shader-status { margin:0 0 10px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; }
 #shader-status.error { color:#854321; }

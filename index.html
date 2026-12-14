@@ -53,6 +53,9 @@
                 <div class="slider-label"><label for="shader-speed">Shader speed</label><output id="shader-speed-value" for="shader-speed">1.0×</output></div>
                 <input id="shader-speed" type="range" min="0" max="3" step="0.1" value="1" aria-describedby="shader-speed-help">
                 <small id="shader-speed-help">Changes shader motion within the current loop.</small>
+                <div class="slider-label"><label for="shader-start-frame">Shader start frame</label><output id="shader-start-value" for="shader-start-frame">0 · 0.00 s</output></div>
+                <input id="shader-start-frame" type="range" min="0" max="0" step="1" value="0" aria-describedby="shader-start-help">
+                <small id="shader-start-help">Scrub to choose the first shader frame of the loop.</small>
                 <label for="shader-code">ShaderToy Image code</label>
                 <textarea id="shader-code" rows="8" spellcheck="false" autocapitalize="off" aria-describedby="shader-help"></textarea>
                 <small id="shader-help">Paste a single GLSL <code>mainImage</code> pass. The texture slot maps to <code>iChannel0</code>.</small>

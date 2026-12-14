@@ -173,7 +173,7 @@ function drawLayer(ctx, layer, images, time, crisp) {
   ctx.restore();
 }
 
-export function renderScene(scene, images, speed, fps) {
+export function renderScene(scene, images, speed, fps, firstFrameOnly = false) {
   const shaderBackground = scene.background.style === 'ShaderToy';
   const continuous = shaderBackground || Object.hasOwn(effects, scene.background.style) ||
     scene.layers.some(layer => layer.visible && layer.motion !== 'Still');
@@ -183,10 +183,11 @@ export function renderScene(scene, images, speed, fps) {
   const shader = shaderBackground
     ? prepareShader(scene.background.shaderCode || shaders['Warp grid'], {
       width: WIDTH * scale, height: HEIGHT * scale, count, delay,
-      texture: images.get(scene.background.shaderTexture), speed: scene.background.shaderSpeed ?? 1
+      texture: images.get(scene.background.shaderTexture), speed: scene.background.shaderSpeed ?? 1,
+      startFrame: Math.max(0, Math.min(count - 1, scene.background.shaderStartFrame ?? 0))
     })
     : undefined;
-  return { frames: Array.from({ length: count }, (_, index) => {
+  return { frames: Array.from({ length: firstFrameOnly ? 1 : count }, (_, index) => {
     const t = index / count;
     return {
       rgba: frame(ctx => {

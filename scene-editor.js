@@ -67,7 +67,7 @@ function labelFor(layer) {
   return layer.kind === 'text' ? layer.text.trim() || 'Text' : layer.name || 'Logo';
 }
 
-export function createSceneEditor(onChange) {
+export function createSceneEditor(onChange, onShaderScrub) {
   let scene = readScene();
   let selected = scene.layers.at(-1);
   let drawPending = false;
@@ -78,6 +78,14 @@ export function createSceneEditor(onChange) {
   const shaderStatus = byId('shader-status');
   const shaderSpeed = byId('shader-speed');
   const shaderSpeedValue = byId('shader-speed-value');
+  const shaderStart = byId('shader-start-frame');
+  const shaderStartValue = byId('shader-start-value');
+  let timelineDelay = 1000 / 12;
+
+  function showTimelinePosition() {
+    const index = shaderStart.valueAsNumber;
+    shaderStartValue.value = `${index} · ${(index * timelineDelay / 1000).toFixed(2)} s`;
+  }
 
   function shaderFeedback(text = '', error = false) {
     shaderStatus.hidden = !text;
@@ -329,6 +337,15 @@ export function createSceneEditor(onChange) {
     scene.background.shaderSpeed = shaderSpeed.valueAsNumber;
     changed();
   };
+  shaderStart.oninput = () => {
+    scene.background.shaderStartFrame = shaderStart.valueAsNumber;
+    showTimelinePosition();
+    onShaderScrub();
+  };
+  shaderStart.onchange = () => {
+    scene.background.shaderStartFrame = shaderStart.valueAsNumber;
+    changed();
+  };
   byId('shader-apply').onclick = () => applyShader(shaderCode.value, shaderPreset.value);
 
   sync();
@@ -336,9 +353,16 @@ export function createSceneEditor(onChange) {
   for (const url of new Set([scene.background.image, scene.background.shaderTexture, ...scene.layers.map(layer => layer.image)])) {
     loadImage(url).then(onChange, () => report('A saved image could not be loaded.'));
   }
-  return { animation(speed, fps) {
+  return { animation(speed, fps, firstFrameOnly = false) {
     try {
-      return renderScene(scene, images, speed, fps);
+      const result = renderScene(scene, images, speed, fps, firstFrameOnly);
+      if (!firstFrameOnly && scene.background.style === 'ShaderToy') {
+        shaderStart.max = result.frames.length - 1;
+        shaderStart.value = Math.min(result.frames.length - 1, scene.background.shaderStartFrame ?? 0);
+        timelineDelay = result.frames[0].delay;
+        showTimelinePosition();
+      }
+      return result;
     } catch (error) {
       if (scene.background.style === 'ShaderToy') shaderFeedback(error.message, true);
       throw error;
