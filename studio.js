@@ -38,7 +38,7 @@ const fpsChoice = () => Number(byId('fps').value) || undefined;
 const compatibilityUpload = () => byId('upload-timing').value === 'compatibility';
 const liveRate = () => Math.min(4, fpsChoice() || 4);
 const averageRate = (count, duration) => (count * 1000 / duration).toFixed(1);
-const colorSettings = createColorControls(() => {
+const colorControls = createColorControls(() => {
   if (animation) applyAnimation(animation.source, false);
 });
 const sceneEditor = createSceneEditor(
@@ -46,11 +46,21 @@ const sceneEditor = createSceneEditor(
   () => {
     try {
       const first = sceneEditor.animation(Number(byId('speed').value), fpsChoice() || 12, true);
-      shaderScrubPreview = renderColors({ ...first, thumbnail: first.frames[0].rgba }, colorSettings()).thumbnail;
+      shaderScrubPreview = renderColors({ ...first, thumbnail: first.frames[0].rgba }, colorControls.read()).thumbnail;
       playing = false;
       updateControls();
     } catch (error) {
       debug(error.message || 'Shader frame preview failed.', 'error');
+    }
+  },
+  {
+    read: () => ({ speed: Number(byId('speed').value), fps: byId('fps').value, color: colorControls.read() }),
+    restore(output) {
+      if (!output) return;
+      byId('speed').value = Number.isFinite(output.speed) ? output.speed : 5;
+      const available = [...byId('fps').options].some(option => option.value === output.fps);
+      byId('fps').value = available ? output.fps : 'source';
+      colorControls.restore(output.color);
     }
   }
 );
@@ -85,6 +95,22 @@ function beginTransfer(countLabel, detailLabel, rate) {
     byId('transfer-elapsed').textContent = `${seconds.toFixed(1)} s`;
     if (rate) byId('transfer-rate').textContent = rate(seconds);
   };
+}
+
+function showUploadProgress(phase, written, total, failed = false) {
+  const meter = byId('upload-meter');
+  const label = byId('upload-phase');
+  byId('upload-progress').hidden = false;
+  if (label.textContent !== phase) label.textContent = phase;
+  label.toggleAttribute('data-error', failed);
+  if (!total) {
+    meter.removeAttribute('value');
+    byId('upload-percent').textContent = '';
+    if (failed) meter.value = 0;
+  } else {
+    meter.value = written / total;
+    byId('upload-percent').textContent = `${Math.floor(meter.value * 100)}% sent`;
+  }
 }
 
 function updateControls() {
@@ -161,7 +187,7 @@ function repaint(time) {
 function applyAnimation(next, restart = true) {
   next.thumbnail ??= next.frames[0].rgba;
   next.duration = durationOf(next.frames);
-  animation = { ...renderColors(next, colorSettings()), source: next };
+  animation = { ...renderColors(next, colorControls.read()), source: next };
   if (restart) start = performance.now();
 }
 
@@ -477,10 +503,12 @@ send.onclick = async () => {
   const source = animation;
   const destination = link;
   let finishTransfer = () => {};
+  let uploadFailed = false;
   const fastUpload = byId('delivery').value === 'upload' && transportControl.value === 'fast';
 
   try {
     if (byId('delivery').value === 'live') {
+      byId('upload-progress').hidden = true;
       streaming = source.frames.length > 1;
       sending = !streaming;
       const began = performance.now();
@@ -509,6 +537,9 @@ send.onclick = async () => {
       updateControls();
       status('Preparing upload…');
       let written = 0, total = 0, confirmed = 0, windows = 0;
+      let uploadConfirmed = false;
+      let lastProgressUpdate = -Infinity;
+      showUploadProgress('Preparing upload…', 0, 0);
       const updateTransfer = beginTransfer('BLE bytes', 'Windows acknowledged', seconds =>
         written ? `${(written / Math.max(.001, seconds) / 1024).toFixed(1)} KiB/s` : '—'
       );
@@ -517,7 +548,18 @@ send.onclick = async () => {
         windows ? `${confirmed} / ${windows}` : '—',
         immediate
       );
-      finishTransfer = () => showUpload(true);
+      function renderUploadProgress(immediate = false) {
+        const now = performance.now();
+        if (!immediate && now - lastProgressUpdate < 100) return;
+        lastProgressUpdate = now;
+        const phase = uploadFailed ? 'Upload failed' : uploadConfirmed ? 'Upload confirmed'
+          : !total ? 'Preparing upload…' : written === total ? 'Waiting for sign confirmation…' : 'Uploading to sign…';
+        showUploadProgress(phase, written, total, uploadFailed);
+      }
+      finishTransfer = () => {
+        showUpload(true);
+        renderUploadProgress(true);
+      };
       const compatibility = compatibilityUpload();
       if (preparedUpload?.frames === source.frames && preparedUpload.compatibility === compatibility) {
         debug('Reusing the encoded upload.');
@@ -542,11 +584,14 @@ send.onclick = async () => {
           written = sent;
           total = size;
           showUpload();
+          renderUploadProgress(written === 0 || written === total);
         }
       });
+      uploadConfirmed = true;
       status(`Upload confirmed by the sign${timing}${animated && duration > source.duration + 10 ? ' · slowed for the panel' : ''}`);
     }
   } catch (error) {
+    uploadFailed = true;
     const message = error.message || 'Bluetooth transfer failed.';
     status(fastUpload && link === destination
       ? `${message} For another attempt, reconnect and select Compatible upload speed.`

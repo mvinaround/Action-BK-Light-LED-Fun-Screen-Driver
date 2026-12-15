@@ -1,3 +1,4 @@
+import { createPresetLibrary } from './scene-presets.js';
 import { shaderGroups } from './shader-library.js';
 import { shaders, validateShader } from './shader-background.js';
 import { effects, renderScene } from './scene-render.js';
@@ -29,6 +30,65 @@ function design(name) {
     scene.layers.push(textLayer('DEEP SPACE', { size: 10, motion: 'Drift', fill: 'Gradient', a: '#a495ff', b: '#79e9ee' }));
   }
   return scene;
+}
+
+const oneOf = (value, choices, fallback) => choices.includes(value) ? value : fallback;
+const number = (value, min, max, fallback) => Number.isFinite(value)
+  ? Math.max(min, Math.min(max, value)) : fallback;
+const color = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+const text = (value, length) => typeof value === 'string' ? value.slice(0, length) : '';
+const directions = ['horizontal', 'vertical', 'diagonal'];
+const fonts = ['monospace', 'sans-serif', 'serif', 'Georgia, serif', 'Impact, sans-serif'];
+
+function presetImage(value) {
+  if (!value) return '';
+  if (typeof value !== 'string' || value.length > 200_000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    throw new Error('The preset contains an invalid embedded image.');
+  }
+  const header = atob(value.slice(22, 54));
+  const size = offset => [...header.slice(offset, offset + 4)].reduce((total, byte) => total * 256 + byte.charCodeAt(0), 0);
+  if (header.slice(0, 8) !== '\x89PNG\r\n\x1a\n' || size(16) < 1 || size(16) > 128 || size(20) < 1 || size(20) > 128) {
+    throw new Error('The preset contains an invalid embedded image.');
+  }
+  return value;
+}
+
+function validatePreset({ scene: source, output }) {
+  if (source?.version !== 1 || !source.background || !Array.isArray(source.layers) || source.layers.length > MAX_LAYERS) {
+    throw new Error('The preset does not contain a valid composition.');
+  }
+  const scene = design('blank');
+  const bg = source.background;
+  const shaderCode = text(bg.shaderCode, 131072);
+  scene.duration = number(source.duration, 1, 8, 4);
+  scene.antialias = oneOf(source.antialias, ['smooth', 'crisp', 'supersampled'], 'smooth');
+  scene.background = {
+    style: oneOf(bg.style, ['Solid', 'Gradient', 'Image', 'ShaderToy', ...Object.keys(effects)], 'Solid'),
+    a: color(bg.a, scene.background.a), b: color(bg.b, scene.background.b),
+    direction: oneOf(bg.direction, directions, 'diagonal'), strength: number(bg.strength, 0, 100, 100),
+    image: presetImage(bg.image), shaderTexture: presetImage(bg.shaderTexture),
+    shaderCode, shaderName: shaderCode ? (shaders[bg.shaderName] === shaderCode ? bg.shaderName : 'Custom') : 'Warp grid',
+    shaderFraming: oneOf(bg.shaderFraming, ['auto', 'native', 'crop', 'stretch'], 'auto'),
+    shaderSpeed: number(bg.shaderSpeed, 0, 3, 1),
+    shaderStartFrame: Math.round(number(bg.shaderStartFrame, 0, 2000, 0))
+  };
+  scene.layers = source.layers.map(layer => {
+    if (layer?.kind !== 'logo' && layer?.kind !== 'text') throw new Error('The preset contains an unknown layer type.');
+    const position = {
+      x: number(layer.x, 0, 63, 32), y: number(layer.y, 0, 15, 8), size: number(layer.size, 3, 16, 12),
+      opacity: number(layer.opacity, 0, 100, 100), visible: layer.visible !== false,
+      motion: oneOf(layer.motion, ['Still', 'Drift', 'Bounce', 'Pulse'], 'Still')
+    };
+    if (layer.kind === 'logo') return { kind: 'logo', ...position, name: text(layer.name, 100), image: presetImage(layer.image) };
+    return textLayer(text(layer.text, 60), {
+      ...position, font: oneOf(layer.font, fonts, 'monospace'),
+      weight: oneOf(layer.weight, ['normal', 'bold'], 'bold'),
+      fill: oneOf(layer.fill, ['Solid', 'Gradient'], 'Solid'), direction: oneOf(layer.direction, directions, 'horizontal'),
+      a: color(layer.a, '#f5ffff'), b: color(layer.b, '#52e7ef'), outline: layer.outline !== false,
+      'scale-x': number(layer['scale-x'], 25, 250, 100), 'scale-y': number(layer['scale-y'], 25, 250, 100)
+    });
+  });
+  return { scene, output };
 }
 
 function readScene() {
@@ -68,7 +128,7 @@ function labelFor(layer) {
   return layer.kind === 'text' ? layer.text.trim() || 'Text' : layer.name || 'Logo';
 }
 
-export function createSceneEditor(onChange, onShaderScrub) {
+export function createSceneEditor(onChange, onShaderScrub, outputControls) {
   let scene = readScene();
   let selected = scene.layers.at(-1);
   let drawPending = false;
@@ -218,15 +278,17 @@ export function createSceneEditor(onChange, onShaderScrub) {
     scene.antialias = event.target.value;
     changed();
   };
-  byId('apply-template').onclick = () => {
-    scene = design(byId('scene-template').value);
+  function setScene(next) {
+    scene = next;
     selected = scene.layers.at(-1);
     byId('bg-image').value = byId('layer-image').value = byId('shader-texture').value = '';
     syncShader();
     report();
     sync();
     changed();
-  };
+    loadSceneImages();
+  }
+  byId('apply-template').onclick = () => setScene(design(byId('scene-template').value));
   stack.onchange = () => {
     selected = scene.layers[Number(stack.value)];
     byId('layer-image').value = '';
@@ -365,9 +427,25 @@ export function createSceneEditor(onChange, onShaderScrub) {
 
   sync();
   syncShader();
-  for (const url of new Set([scene.background.image, scene.background.shaderTexture, ...scene.layers.map(layer => layer.image)])) {
-    loadImage(url).then(onChange, () => report('A saved image could not be loaded.'));
+  function loadSceneImages() {
+    const current = scene;
+    const urls = new Set([current.background.image, current.background.shaderTexture, ...current.layers.map(layer => layer.image)]);
+    for (const url of urls) {
+      if (!url || images.has(url)) continue;
+      loadImage(url).then(() => { if (scene === current) onChange(); }, () => {
+        if (scene === current) report('A saved image could not be loaded.');
+      });
+    }
   }
+  loadSceneImages();
+  createPresetLibrary({
+    current: () => ({ scene: structuredClone(scene), output: outputControls.read() }),
+    load(preset) {
+      outputControls.restore(preset.output);
+      setScene(preset.scene);
+    },
+    validate: validatePreset
+  });
   return { animation(speed, fps, firstFrameOnly = false) {
     try {
       const result = renderScene(scene, images, speed, fps, firstFrameOnly);

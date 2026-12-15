@@ -30,6 +30,10 @@
           <button id="export" hidden>Export GIF</button>
           <button id="send" class="primary" disabled>↑ &nbsp; Send to sign</button>
         </div>
+        <div id="upload-progress" class="upload-progress" hidden>
+          <div class="upload-progress-caption"><span id="upload-phase" role="status">Preparing upload…</span><span id="upload-percent"></span></div>
+          <progress id="upload-meter" max="1" aria-label="Upload bytes written"></progress>
+        </div>
         <p id="output-info" class="output-info" aria-live="polite"></p>
       </section>
       <aside aria-label="Animation settings">
@@ -38,6 +42,24 @@
             <div><label for="scene-template">Starting design</label><select id="scene-template"><option value="night">Night drive</option><option value="signal">On air</option><option value="orbit">Deep space</option><option value="blank">Blank canvas</option></select></div>
             <button id="apply-template" type="button">Load design</button>
           </div>
+          <details class="saved-presets">
+            <summary>Saved presets</summary>
+            <div class="scene-fields">
+              <label for="preset-name">Preset name</label><input id="preset-name" maxlength="60" placeholder="Untitled design">
+              <div class="saved-preset-actions">
+                <button id="save-scene-preset" type="button" class="outline">Save preset</button>
+                <button id="export-scene-preset" type="button">Export preset</button>
+                <button id="import-scene-preset" type="button">Import preset</button>
+                <input id="scene-preset-file" type="file" accept=".json,application/json" hidden>
+              </div>
+              <label for="saved-scene-preset">Saved designs</label><select id="saved-scene-preset"></select>
+              <div class="saved-preset-actions">
+                <button id="load-scene-preset" type="button">Load preset</button>
+                <button id="remove-scene-preset" type="button">Remove preset</button>
+              </div>
+              <p id="preset-status" class="preset-status" role="status" hidden></p>
+            </div>
+          </details>
           <details open>
             <summary>Background</summary>
             <div class="scene-fields">

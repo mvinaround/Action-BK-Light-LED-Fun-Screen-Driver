@@ -7,15 +7,18 @@ const storageKey = 'pixel-sign-color-rendering-v1';
 const fields = Object.keys(profiles.source);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-function readColorControls() {
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
+function normalizeColorSettings(saved) {
   if (!saved) return { profile: 'source', ...profiles.source };
   const profile = Object.hasOwn(profiles, saved.profile) ? saved.profile : 'custom';
   if (profile !== 'custom') return { profile, ...profiles[profile] };
   return { profile, ...Object.fromEntries(fields.map(field => [
     field, Number.isFinite(saved[field]) ? clamp(saved[field], field === 'saturation' ? 0 : 50, 160) : 100
   ])) };
+}
+
+function readColorControls() {
+  try { return normalizeColorSettings(JSON.parse(localStorage.getItem(storageKey))); }
+  catch { return normalizeColorSettings(); }
 }
 
 export function createColorControls(onChange) {
@@ -49,7 +52,13 @@ export function createColorControls(onChange) {
     };
   }
   sync();
-  return () => settings;
+  return {
+    read: () => settings,
+    restore(saved) {
+      settings = normalizeColorSettings(saved);
+      update();
+    }
+  };
 }
 
 export function renderColors(animation, { saturation, brightness, gamma }) {

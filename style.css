@@ -99,3 +99,15 @@ dialog li button { width:100%; text-align:left; margin-bottom:5px; }
 .slider-label { display:flex; align-items:baseline; justify-content:space-between; }
 
 #upload-transport-help { display:block; margin-bottom:8px; }
+
+.upload-progress { margin:16px auto 0; max-width:540px; }
+.upload-progress-caption { display:flex; justify-content:space-between; gap:8px; margin-bottom:5px; font-size:14px; }
+.upload-progress-caption span:last-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
+#upload-meter { display:block; width:100%; height:12px; accent-color:var(--green); }
+#upload-phase[data-error] { color:#854321; }
+#upload-progress:has(#upload-phase[data-error]) #upload-meter { accent-color:#bf5336; }
+
+.saved-preset-actions { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:11px; }
+.saved-preset-actions button { padding:6px 9px; font-size:14px; }
+.preset-status { margin:0; color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+.preset-status[data-error] { color:#854321; }

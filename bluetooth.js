@@ -130,6 +130,7 @@ export async function uploadMedia(link, bytes, animated, {
     const total = windows.reduce((sum, packet) => sum + packet.length, 0);
     let written = 0;
     progress(0, windows.length);
+    onWrite(0, total);
     for (const [index, packet] of windows.entries()) {
       acknowledged = false;
       trace(`Writing upload window ${index + 1}/${windows.length} (${packet.length} bytes).`);
