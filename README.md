@@ -16,6 +16,8 @@ Try **Scrolling text** or **Presets**, or open a local image or GIF under **Imag
 
 ## Bluetooth troubleshooting
 
+On Windows, complete the app's **Pair with your sign** dialog if it appears. The app handles pairing confirmation, matching codes, and PIN entry; use the PIN supplied with the sign rather than guessing one. Connection setup allows up to 60 seconds for pairing and service discovery. Cancelled or timed-out pairing prompts are cleared before another attempt. macOS continues to use its system pairing prompts.
+
 - If the sign is missing, close the phone app, disconnect the sign from any other computer, and unplug and reconnect its USB power with the picker open. On macOS, check **System Settings → Privacy & Security → Bluetooth** for Pixel Sign Studio.
 - If the sign appears but connection fails, copy the exact status and save the **Debug console** log. The log shows whether discovery, opening the Bluetooth link, finding the panel service, or finding the write characteristic failed.
 
@@ -44,7 +46,7 @@ Supported inputs include `iResolution`, `iTime`, `iTimeDelta`, `iFrame`, `iFrame
 - **Frame rate** offers automatic timing or a 2–50 fps target. Standalone uploads match preview timing by default and report the encoded GIF rate. GIF timing has 10 ms precision, and the panel firmware determines actual playback. Live Bluetooth streaming targets up to 4 fps.
 - **Debug console** shows local, timestamped editor events, Bluetooth connection status, upload acknowledgments, and errors. Use **Save log** to export the current session log.
 
-Both send modes target 64 × 16 panels. Actual device transfer and Windows runtime behavior require hardware verification.
+Both send modes target 64 × 16 panels. Windows discovery, GATT connection, service discovery, and write-characteristic discovery were verified with a physical LED_BLE sign. Standalone upload, live streaming, and PIN-based pairing still require hardware verification.
 
 ## Color rendering
 
@@ -56,6 +58,7 @@ Install Node.js 24 and run:
 
 ```sh
 npm ci
+npm test
 npm run build
 npm start
 ```

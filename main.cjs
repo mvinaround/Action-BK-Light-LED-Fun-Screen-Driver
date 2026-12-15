@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
+const { installBluetoothPairing } = require('./bluetooth-pairing.cjs');
 
 let picker;
 ipcMain.on('choose-sign', (event, id) => {
@@ -16,6 +17,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false }
   });
   const contents = window.webContents;
+  if (process.platform !== 'darwin') installBluetoothPairing(contents, ipcMain);
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-navigate', event => event.preventDefault());
   contents.on('select-bluetooth-device', (event, devices, callback) => {

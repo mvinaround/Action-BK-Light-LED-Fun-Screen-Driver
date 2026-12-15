@@ -65,7 +65,7 @@ export async function connectSign(onDisconnect, onSelected, onStage = () => {}) 
   };
   try {
     const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Timed out after 15 seconds.')), 15_000);
+      timer = setTimeout(() => reject(new Error('Timed out after 60 seconds. Complete any Bluetooth pairing prompt, then retry.')), 60_000);
     });
     const connection = open();
     const link = await Promise.race([connection, timeout]).catch(error => {
@@ -83,6 +83,7 @@ export async function connectSign(onDisconnect, onSelected, onStage = () => {}) 
     throw new Error(`${stage}: ${error.message} ${hint}`, { cause: error });
   } finally {
     clearTimeout(timer);
+    window.signPicker?.cancelPairing();
   }
 }
 

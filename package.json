@@ -6,6 +6,7 @@
   "main": "main.cjs",
   "private": true,
   "scripts": {
+    "test": "node --test bluetooth-pairing.test.cjs",
     "start": "electron .",
     "build": "vite build",
     "preview": "vite --host 127.0.0.1"

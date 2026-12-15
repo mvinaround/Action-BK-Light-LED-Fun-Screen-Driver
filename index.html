@@ -254,6 +254,18 @@
     <p id="scanning">Looking for nearby Bluetooth devices…</p>
     <button id="cancel" class="outline">Cancel</button>
   </dialog>
+  <dialog id="pairing" aria-labelledby="pairing-title">
+    <form id="pairing-form">
+      <h2 id="pairing-title">Pair with your sign</h2>
+      <p id="pairing-message"></p>
+      <div id="pairing-pin-field" hidden>
+        <label for="pairing-pin">Bluetooth PIN</label>
+        <input id="pairing-pin" type="text" autocomplete="off" maxlength="64">
+      </div>
+      <button type="submit">Pair</button>
+      <button id="pairing-cancel" type="button" class="outline">Cancel</button>
+    </form>
+  </dialog>
   <script type="module" src="/studio.js"></script>
 </body>
 </html>

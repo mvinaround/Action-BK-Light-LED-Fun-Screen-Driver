@@ -230,6 +230,34 @@ byId('export').onclick = async () => {
 };
 
 let seenDevices = 0;
+let pairingRequest;
+const pairingDialog = byId('pairing');
+window.signPicker?.listenPairing(request => {
+  if (pairingDialog.open) pairingDialog.close();
+  pairingRequest = request;
+  if (!request) return;
+  debug(`Bluetooth pairing requested (${request.kind}).`);
+  const needsPin = request.kind === 'providePin';
+  byId('pairing-pin-field').hidden = !needsPin;
+  byId('pairing-pin').required = needsPin;
+  byId('pairing-pin').value = '';
+  byId('pairing-message').textContent = needsPin
+    ? 'Enter the PIN supplied with your sign.'
+    : request.kind === 'confirmPin'
+      ? `Confirm that the sign displays the code ${request.pin}. Cancel if it does not match.`
+      : 'Windows needs your confirmation to pair with the sign you selected.';
+  pairingDialog.showModal();
+  if (needsPin) byId('pairing-pin').focus();
+});
+function finishPairing(confirmed) {
+  if (!pairingRequest) return;
+  window.signPicker.respondPairing({ id: pairingRequest.id, confirmed, pin: byId('pairing-pin').value });
+  pairingRequest = undefined;
+  pairingDialog.close();
+}
+byId('pairing-form').onsubmit = event => { event.preventDefault(); finishPairing(true); };
+byId('pairing-cancel').onclick = () => finishPairing(false);
+pairingDialog.oncancel = event => { event.preventDefault(); finishPairing(false); };
 let pickerOutcome;
 window.signPicker?.listen(devices => {
   if (devices.length !== seenDevices) debug(`Bluetooth scan lists ${devices.length} device(s).`);
