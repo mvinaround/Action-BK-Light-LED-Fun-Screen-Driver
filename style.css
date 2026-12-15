@@ -129,3 +129,12 @@ dialog li button { width:100%; text-align:left; margin-bottom:5px; }
 .output-clock { align-items:start; gap:20px; }
 .output-clock .speed-label { margin-top:0; }
 @media (max-width: 480px) { .output-clock { grid-template-columns:1fr; gap:0; } }
+
+.background-color {
+  min-width: 0;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 8px 10px 10px;
+}
+.background-color legend { padding: 0 5px; }
+.background-color button { margin-top: 8px; }

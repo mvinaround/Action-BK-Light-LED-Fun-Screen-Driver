@@ -1,3 +1,4 @@
+import { prepareBackgroundColor } from './background-color.js';
 import { clipSequence, clipFrame, drawMediaLayer, mediaKinds } from './layer-media.js';
 import { drawText3D, textGeometry } from './text3d.js';
 import { shaders, prepareShader } from './shader-background.js';
@@ -24,6 +25,11 @@ function makeSurface(scale, options) {
 const mask = makeSurface(1, { willReadFrequently: true });
 const oversampled = makeSurface(SAMPLE_SCALE, { alpha: false });
 oversampled.scale(SAMPLE_SCALE, SAMPLE_SCALE);
+const colorSurfaces = new Map([1, SAMPLE_SCALE].map(scale => {
+  const surface = makeSurface(scale, { alpha: false, willReadFrequently: true });
+  surface.scale(scale, scale);
+  return [scale, surface];
+}));
 const wrap = (value, period) => ((value % period) + period) % period;
 
 function gradient(ctx, colors, direction, x, y, width, height) {
@@ -229,6 +235,8 @@ export function renderScene(scene, images, speed, fps, firstFrameOnly = false) {
   const duration = scene.duration * 1000 * (5 / speed);
   const { count, delay } = continuous ? frameTiming(duration, fps) : { count: 1, delay: duration };
   const scale = scene.antialias === 'supersampled' ? SAMPLE_SCALE : 1;
+  const adjustColor = prepareBackgroundColor(scene.background.adjustments);
+  const colorSurface = colorSurfaces.get(scale);
   const shaderFraming = scene.background.shaderFraming ?? 'auto';
   const framing = shaderFraming === 'auto' ? (scene.background.shaderName === 'Custom' ? 'crop' : 'native') : shaderFraming;
   const shaderHeight = framing === 'native' ? HEIGHT : WIDTH * 9 / 16;
@@ -252,7 +260,17 @@ export function renderScene(scene, images, speed, fps, firstFrameOnly = false) {
           target.fillRect(0, 0, WIDTH, HEIGHT);
         }
         target.imageSmoothingEnabled = !crisp;
-        drawBackground(target, scene.background, images, t, shader?.(index), framing);
+        const backgroundTarget = adjustColor ? colorSurface : target;
+        if (adjustColor) {
+          colorSurface.imageSmoothingEnabled = !crisp;
+          colorSurface.fillStyle = '#000';
+          colorSurface.fillRect(0, 0, WIDTH, HEIGHT);
+        }
+        drawBackground(backgroundTarget, scene.background, images, t, shader?.(index), framing);
+        if (adjustColor) {
+          adjustColor(colorSurface);
+          target.drawImage(colorSurface.canvas, 0, 0, WIDTH, HEIGHT);
+        }
         scene.layers.forEach((layer, i) => drawLayer(target, layer, images, t, index * delay, crisp, prepared[i]));
         target.restore();
         if (useSupersampling) {

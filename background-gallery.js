@@ -66,7 +66,7 @@ export function attachBackgroundGallery({ current, images, apply }) {
       canvas.height = HEIGHT;
       canvas.setAttribute('aria-hidden', 'true');
       const detail = entryBackground(scene.background, entry);
-      const thumb = { ...detail, strength: 100, shaderFraming: 'native', shaderStartFrame: 1 };
+      const thumb = { ...detail, strength: 100, adjustments: undefined, shaderFraming: 'native', shaderStartFrame: 1 };
       if (entry.style === 'Gradient') [thumb.a, thumb.b] = ['#264275', '#ce5d88'];
       if (entry.style === 'Image' && !images.has(thumb.image)) [thumb.style, thumb.a, thumb.b] = ['Gradient', '#2d765f', '#33384e'];
       thumbnail(canvas, scene, thumb, images);

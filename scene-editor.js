@@ -1,3 +1,4 @@
+import { backgroundColorControls, normalizeBackgroundColor } from './background-color.js';
 import { attachBackgroundGallery } from './background-gallery.js';
 import { attachMediaTools, mediaKinds, mediaDefaults } from './layer-media.js';
 import { createPresetLibrary } from './scene-presets.js';
@@ -68,6 +69,7 @@ function validatePreset({ scene: source, output }) {
     style: oneOf(bg.style, ['Solid', 'Gradient', 'Image', 'ShaderToy', ...Object.keys(effects), ...classicBackgrounds], 'Solid'),
     a: color(bg.a, scene.background.a), b: color(bg.b, scene.background.b),
     direction: oneOf(bg.direction, directions, 'diagonal'), strength: number(bg.strength, 0, 100, 100),
+    adjustments: normalizeBackgroundColor(bg.adjustments),
     image: presetImage(bg.image), shaderTexture: presetImage(bg.shaderTexture),
     shaderCode, customCode: text(bg.customCode, 131072), shaderName: shaderCode ? (shaders[bg.shaderName] === shaderCode ? bg.shaderName : 'Custom') : 'Warp grid',
     shaderFraming: oneOf(bg.shaderFraming, ['auto', 'native', 'crop', 'stretch'], 'auto'),
@@ -211,6 +213,56 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
   }
 
   const bgFields = ['a', 'b', 'direction', 'strength'];
+  const tint = byId('bg-tint');
+  const adjustmentLabels = { hue: 'Hue', saturation: 'Saturation', contrast: 'Contrast', gamma: 'Midtones (gamma)', tintAmount: 'Tint strength' };
+  const sliders = Object.entries(backgroundColorControls).map(([key, { min, max, initial, unit }]) => {
+    const input = document.createElement('input');
+    const label = document.createElement('label');
+    const output = document.createElement('output');
+    const row = document.createElement('div');
+    input.type = 'range';
+    input.id = `bg-adjust-${key}`;
+    input.min = min;
+    input.max = max;
+    input.value = initial;
+    label.htmlFor = input.id;
+    label.textContent = adjustmentLabels[key];
+    output.htmlFor.add(input.id);
+    row.className = 'slider-label';
+    row.append(label, output);
+    byId('bg-adjustments').append(row, input);
+    input.oninput = () => {
+      scene.background.adjustments = { ...normalizeBackgroundColor(scene.background.adjustments), [key]: input.valueAsNumber };
+      output.value = `${input.value}${unit}`;
+      changed();
+    };
+    return { key, input, output, unit };
+  });
+  const brightness = byId('bg-strength');
+  const showBrightness = () => { byId('bg-strength-value').value = `${brightness.value}%`; };
+  brightness.addEventListener('input', showBrightness);
+  tint.oninput = () => {
+    scene.background.adjustments = { ...normalizeBackgroundColor(scene.background.adjustments), tint: tint.value };
+    changed();
+  };
+  byId('bg-color-reset').onclick = () => {
+    scene.background.strength = 100;
+    delete scene.background.adjustments;
+    syncBackgroundColor();
+    changed();
+  };
+
+  function syncBackgroundColor() {
+    brightness.value = scene.background.strength;
+    showBrightness();
+    const settings = normalizeBackgroundColor(scene.background.adjustments);
+    tint.value = settings.tint;
+    for (const { key, input, output, unit } of sliders) {
+      input.value = settings[key];
+      output.value = `${input.value}${unit}`;
+    }
+  }
+
   const layerFields = ['text', 'font', 'weight', 'scale-x', 'scale-y', 'fill', 'a', 'b', 'direction', 'outline',
     'x', 'y', 'size', 'motion', 'opacity', 'visible', 'tracking', 'slant', 'depth', 'rotation', ...Object.keys(mediaDefaults)];
   const control = (prefix, id) => byId(`${prefix}-${id}`);
@@ -256,6 +308,7 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
 
   function sync() {
     for (const id of bgFields) setField(control('bg', id), scene.background[id]);
+    syncBackgroundColor();
     for (const id of layerFields) setField(control('layer', id), selected?.[id] ?? textLayer()[id]);
     syncMedia(selected);
     byId('scene-duration').value = scene.duration;

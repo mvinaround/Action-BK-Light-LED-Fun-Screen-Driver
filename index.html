@@ -130,7 +130,14 @@
                 <button id="shader-apply" type="button" class="outline">Apply shader</button>
                 <p id="shader-status" role="status" hidden></p>
               </div>
-              <label for="bg-strength">Brightness</label><input id="bg-strength" type="range" min="0" max="100">
+              <fieldset class="background-color">
+                <legend>Background color</legend>
+                <div class="slider-label"><label for="bg-strength">Brightness</label><output id="bg-strength-value" for="bg-strength"></output></div>
+                <input id="bg-strength" type="range" min="0" max="100">
+                <div id="bg-adjustments"></div>
+                <label for="bg-tint">Tint color</label><input id="bg-tint" type="color" value="#ffffff">
+                <button id="bg-color-reset" type="button" class="outline">Reset background color</button>
+              </fieldset>
             </div>
           </details>
           <details open>
