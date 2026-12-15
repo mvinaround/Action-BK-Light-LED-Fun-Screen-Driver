@@ -4,7 +4,7 @@ import { WIDTH, HEIGHT, encodeMedia } from './media.js';
 import { createSceneEditor } from './scene-editor.js';
 import { debug, downloadFile } from './debug.js';
 import { durationOf, gifFrameDelays } from './timeline.js';
-import { connectSign, sendLiveFrame, uploadMedia, uploadChunkSizes } from './bluetooth.js';
+import { connectSign, rankDiscoveredDevices, sendLiveFrame, uploadMedia, uploadChunkSizes } from './bluetooth.js';
 
 const byId = id => document.getElementById(id);
 const preview = byId('preview').getContext('2d');
@@ -236,12 +236,20 @@ window.signPicker?.listen(devices => {
   seenDevices = devices.length;
   const list = byId('devices');
   const focusedId = document.activeElement?.dataset?.device;
-  list.replaceChildren(...devices.map(device => {
+  list.replaceChildren(...rankDiscoveredDevices(devices).map(device => {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.dataset.device = device.deviceId;
-    button.textContent = device.deviceName && device.deviceName !== device.deviceId
-      ? device.deviceName : `Unnamed device · ${device.deviceId.slice(-8)}`;
+    const name = document.createElement('span');
+    name.textContent = device.label;
+    button.append(name);
+    if (device.led) {
+      button.classList.add('led-device');
+      const badge = document.createElement('span');
+      badge.className = 'led-device-badge';
+      badge.textContent = 'Likely LED';
+      button.append(badge);
+    }
     button.onclick = () => {
       pickerOutcome = 'selected';
       picker.close();

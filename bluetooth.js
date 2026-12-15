@@ -5,6 +5,16 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const WINDOW_SIZE = 12 * 1024;
 export const uploadChunkSizes = { compatible: 20, fast: 244 };
 
+export function rankDiscoveredDevices(devices) {
+  return devices.map(({ deviceId, deviceName }) => {
+    const name = deviceName?.trim();
+    const label = name && name !== deviceId ? name : '';
+    const sign = /^(?:led[ _-]*ble|ipixel|b[ ._-]*k[ ._-]*light)/i.test(label);
+    const led = sign || /(?:^|[^a-z])led(?:[^a-z]|$)|\bled(?:matrix|sign|panel)\b/i.test(label);
+    return { deviceId, label: label || `Unnamed device · ${deviceId.slice(-8)}`, led, priority: sign ? 2 : Number(led) };
+  }).sort((a, b) => b.priority - a.priority);
+}
+
 export function makeUploadWindows(bytes, animated) {
   let crc = -1;
   for (const byte of bytes) {
