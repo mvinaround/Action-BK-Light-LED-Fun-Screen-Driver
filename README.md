@@ -1,6 +1,7 @@
 # Pixel Sign Studio
 
 Desktop animation editor for the 64 × 16 B.K. Light LED Fun Screen sold by Action.
+Made with Codex for the most part.
 
 ## Open the app
 
