@@ -1,12 +1,11 @@
-import { frameTiming } from './timeline.js';
-import { frame, WIDTH, HEIGHT } from './media.js';
-
-function geometry(text, depth) {
+export function textGeometry(layer) {
+  const { text, depth = 4, font, weight, tracking = 0, slant = 'normal' } = layer;
   const mask = document.createElement('canvas');
-  mask.width = 256;
+  mask.width = 1024;
   mask.height = 12;
   const context = mask.getContext('2d');
-  context.font = 'bold 12px monospace';
+  context.font = `${slant} ${weight} 12px ${font}`;
+  context.letterSpacing = `${tracking}px`;
   context.textBaseline = 'middle';
   const width = Math.min(mask.width, Math.ceil(context.measureText(text).width) + 2);
   context.fillText(text, 1, 6);
@@ -34,52 +33,74 @@ function geometry(text, depth) {
   return { faces, width };
 }
 
-export function text3dAnimation(text, color, depth, motion, speed, fps) {
-  const { faces, width } = geometry(text, depth);
-  const scale = Math.min(1.05, 57 / (width + depth), 14 / (12 + depth * .5));
-  const rgb = color.slice(1).match(/../g).map(channel => Number.parseInt(channel, 16));
-  const duration = 5600 - speed * 450;
-  const { count, delay } = frameTiming(duration, fps);
+function angles(motion, phase) {
+  switch (motion) {
+    case 'Spin': return [phase, .12, 0];
+    case 'Tilt': return [.48 * Math.sin(phase), .85 * Math.sin(phase), 0];
+    case 'Tumble': return [phase, phase, 0];
+    case 'Rock': return [.7 * Math.sin(phase), .12, .17 * Math.cos(phase)];
+    case 'Flip': return [0, phase, 0];
+    case 'Corkscrew': return [phase, .2, phase];
+    default: return [.15, .12, 0];
+  }
+}
 
-  function render(phase) {
-    const yaw = motion === 'tilt' ? .48 * Math.sin(phase) : phase;
-    const pitch = motion === 'tilt' ? .85 * Math.sin(phase) : motion === 'tumble' ? phase : .12;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+function shaded(hex, shade) {
+  const values = hex.slice(1).match(/../g).map(channel => Math.round(parseInt(channel, 16) * shade));
+  return `rgb(${values.join(', ')})`;
+}
 
-    return frame(context => {
-      const projected = faces.map(({ vertices, shade }) => {
-        let totalDepth = 0;
-        const points = vertices.map(([x, y, z]) => {
-          const rotatedX = x * cy + z * sy;
-          const yawZ = z * cy - x * sy;
-          const rotatedY = y * cp - yawZ * sp;
-          const rotatedZ = y * sp + yawZ * cp;
-          totalDepth += rotatedZ;
-          const perspective = scale * 150 / (150 - rotatedZ * scale);
-          return [WIDTH / 2 + rotatedX * perspective, HEIGHT / 2 + rotatedY * perspective];
-        });
-        return { points, shade, totalDepth };
-      });
-      projected.sort((a, b) => a.totalDepth - b.totalDepth);
-      const colors = new Map();
-      for (const { points, shade } of projected) {
-        if (!colors.has(shade)) colors.set(shade, `rgb(${rgb.map(channel => Math.round(channel * shade)).join(',')})`);
-        context.fillStyle = colors.get(shade);
-        context.strokeStyle = context.fillStyle;
-        context.lineWidth = .4;
-        context.beginPath();
-        context.moveTo(...points[0]);
-        for (const point of points.slice(1)) context.lineTo(...point);
-        context.closePath();
-        context.fill();
-        context.stroke();
-      }
+export function drawText3D(ctx, geometry, layer, phase) {
+  const { faces, width } = geometry;
+  const scale = Math.min(layer.size / 12, 58 / (width + layer.depth));
+  const [yaw, pitch, roll] = angles(layer.rotation, phase);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+  const projected = faces.map(({ vertices, shade }) => {
+    let order = 0;
+    const points = vertices.map(([x, y, z]) => {
+      const px = x * cy + z * sy;
+      const yawZ = z * cy - x * sy;
+      const py = y * cp - yawZ * sp;
+      const pz = y * sp + yawZ * cp;
+      order += pz;
+      const perspective = scale * 150 / (150 - pz * scale);
+      return [(px * cr - py * sr) * perspective, (px * sr + py * cr) * perspective];
     });
+    return { points, shade, order };
+  }).sort((a, b) => a.order - b.order);
+
+  const paints = new Map();
+  function paint(shade) {
+    if (paints.has(shade)) return paints.get(shade);
+    const start = shaded(layer.a, shade);
+    if (layer.fill !== 'Gradient') {
+      paints.set(shade, start);
+      return start;
+    }
+    const halfWidth = Math.max(.5, width * scale / 2);
+    const halfHeight = Math.max(.5, layer.size / 2);
+    const direction = layer.direction;
+    const gradient = ctx.createLinearGradient(
+      direction === 'vertical' ? 0 : -halfWidth, direction === 'horizontal' ? 0 : -halfHeight,
+      direction === 'vertical' ? 0 : halfWidth, direction === 'horizontal' ? 0 : halfHeight
+    );
+    gradient.addColorStop(0, start);
+    gradient.addColorStop(1, shaded(layer.b, shade));
+    paints.set(shade, gradient);
+    return gradient;
   }
 
-  return {
-    frames: Array.from({ length: count }, (_, index) => ({
-      rgba: render(index / count * Math.PI * 2), delay
-    }))
-  };
+  for (const { points, shade } of projected) {
+    ctx.fillStyle = paint(shade);
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = .4;
+    ctx.beginPath();
+    ctx.moveTo(...points[0]);
+    for (const point of points.slice(1)) ctx.lineTo(...point);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
 }

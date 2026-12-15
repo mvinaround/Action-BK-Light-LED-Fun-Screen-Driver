@@ -16,27 +16,6 @@ export function frame(draw) {
   return ctx.getImageData(0, 0, WIDTH, HEIGHT).data;
 }
 
-export function textAnimation(text, color, speed, fps) {
-  ctx.font = 'bold 15px monospace';
-  const width = Math.ceil(ctx.measureText(text).width);
-  const drawAt = x => frame(context => {
-    context.font = 'bold 15px monospace';
-    context.fillStyle = color;
-    context.textBaseline = 'middle';
-    context.fillText(text, x, 8);
-  });
-  const travel = WIDTH + width;
-  const sourceCount = Math.ceil(travel / 3);
-  const sourceDelay = 150 - speed * 12;
-  const timing = fps ? frameTiming(sourceCount * sourceDelay, fps) : { count: sourceCount, delay: sourceDelay };
-  return {
-    thumbnail: drawAt(Math.max(0, Math.round((WIDTH - width) / 2))),
-    frames: Array.from({ length: timing.count }, (_, index) => ({
-      rgba: drawAt(WIDTH - 2 - Math.round(travel * index / timing.count)), delay: timing.delay
-    }))
-  };
-}
-
 export function presetAnimation(preset, speed, fps) {
   if (preset === 'Panel test') {
     const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffffff'];
@@ -82,28 +61,8 @@ export function presetAnimation(preset, speed, fps) {
   return { frames, thumbnail: frames[0].rgba };
 }
 
-export function fit(source, method, sourceWidth = source.width, sourceHeight = source.height) {
-  return frame(context => {
-    if (method === 'stretch') {
-      context.drawImage(source, 0, 0, WIDTH, HEIGHT);
-      return;
-    }
-    const ratio = Math[method === 'cover' ? 'max' : 'min'](WIDTH / sourceWidth, HEIGHT / sourceHeight);
-    const width = Math.max(1, Math.round(sourceWidth * ratio));
-    const height = Math.max(1, Math.round(sourceHeight * ratio));
-    context.imageSmoothingEnabled = true;
-    context.drawImage(source, Math.floor((WIDTH - width) / 2), Math.floor((HEIGHT - height) / 2), width, height);
-  });
-}
-
-export async function importMedia(file, method) {
-  if (file.size > 20 * 1024 * 1024) throw new Error('Choose a file up to 20 MB.');
-  if (!/\.gif$/i.test(file.name)) {
-    const bitmap = await createImageBitmap(file);
-    try { return [{ rgba: fit(bitmap, method), delay: 100 }]; }
-    finally { bitmap.close(); }
-  }
-
+export async function decodeGif(file, capture) {
+  if (file.size > 20 * 1024 * 1024) throw new Error('Choose a GIF up to 20 MB.');
   const gif = parseGIF(await file.arrayBuffer());
   const source = document.createElement('canvas');
   [source.width, source.height] = [gif.lsd.width, gif.lsd.height];
@@ -123,10 +82,10 @@ export async function importMedia(file, method) {
     patch.height = height;
     paint.putImageData(new ImageData(decoded.patch, width, height), 0, 0);
     compositor.drawImage(patch, left, top);
-    const rgba = fit(source, method);
+    const frameImage = capture(source, source.width, source.height);
     if (restore) compositor.putImageData(restore, 0, 0);
     else if (decoded.disposalType === 2) compositor.clearRect(left, top, width, height);
-    return { rgba, delay: decoded.delay || 100 };
+    return { image: frameImage, delay: decoded.delay || 100 };
   });
 }
 

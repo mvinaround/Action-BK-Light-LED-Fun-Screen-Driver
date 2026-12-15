@@ -2,7 +2,7 @@ import { downloadFile } from './debug.js';
 
 const storageKey = 'pixel-sign-saved-presets-v1';
 const format = 'pixel-sign-studio-preset';
-const maxFileSize = 4 * 1024 * 1024;
+const maxFileSize = 32 * 1024 * 1024;
 const byId = id => document.getElementById(id);
 const nameOf = value => String(value ?? '').trim().slice(0, 60);
 
@@ -77,7 +77,7 @@ export function createPresetLibrary({ current, load, validate }) {
     if (!file || importing) return;
     importing = true;
     try {
-      if (file.size > maxFileSize) throw new Error('Choose a preset file up to 4 MB.');
+      if (file.size > maxFileSize) throw new Error('Choose a preset file up to 32 MB.');
       const incoming = JSON.parse(await file.text());
       if (incoming?.format !== format || incoming.version !== 1) throw new Error('Choose a Pixel Sign Studio preset file.');
       const normalized = validate(incoming);

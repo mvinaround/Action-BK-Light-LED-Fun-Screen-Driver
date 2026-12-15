@@ -10,17 +10,15 @@ body { margin: 0; }
 main { max-width: 1440px; margin:auto; padding: 20px 26px; }
 .connect-row { display:flex; justify-content:flex-end; }
 h1 { margin: 8px 0 16px; font-size: clamp(32px, 4vw, 46px); line-height: 1.15; letter-spacing: -.035em; }
-nav { display:flex; flex-wrap:wrap; gap:8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 button, input, select { font: inherit; }
 button, select, input:not([type=range]) { border:1px solid var(--line); border-radius: 8px; background:var(--panel); color:inherit; }
 button { font-weight:650; padding: 9px 18px; cursor:pointer; }
 button:hover:not(:disabled) { filter:brightness(.95); }
 button:disabled { cursor:default; opacity:.48; }
-nav button { min-width: 138px; }
 button.primary, button[aria-pressed=true] { background:var(--green); color:white; border-color:var(--green); }
 button.outline { color:var(--green); border-color:var(--green); background:transparent; }
 :focus-visible { outline: 3px solid #23a357; outline-offset: 3px; }
-.workspace { display:grid; grid-template-columns: minmax(0, 2.25fr) minmax(245px, 1fr); align-items:start; gap:16px; margin: 28px 0 36px; }
+.workspace { display:grid; grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr); align-items:start; gap:16px; margin: 28px 0 36px; }
 .bezel { background:linear-gradient(#3d4040,#242627); padding: 9px 10px 12px; border-radius:11px; border: 1px solid #4f5250; box-shadow:inset 0 0 0 2px #ffffff12; }
 .bezel-top { display:flex; justify-content:space-between; color:#f6f6f2; font-size:14px; padding:0 6px 7px; }
 canvas { display:block; width:100%; height:auto; border: 1px solid #171818; border-radius:5px; background:#141615; }
@@ -50,7 +48,6 @@ dialog li button { width:100%; text-align:left; margin-bottom:5px; }
   main { padding:16px; }
   .masthead { padding-inline:16px; }
   .workspace { grid-template-columns:1fr; margin-top:18px; }
-  nav button { min-width:0; padding-inline:10px; }
 }
 [hidden] { display:none !important; }
 .connect-row { gap:8px; }
@@ -85,7 +82,7 @@ dialog li button { width:100%; text-align:left; margin-bottom:5px; }
 #layers option { padding:4px; }
 .scene-message { color:#854321; font-size:13px; overflow-wrap:anywhere; }
 @media (min-width: 671px) {
-  .workspace:has(#compose-panel:not([hidden])) > section { position:sticky; top:14px; }
+  .workspace > section { position:sticky; top:14px; max-height:calc(100vh - 28px); overflow:auto; }
 }
 
 #shader-code { display:block; width:100%; min-height:100px; padding:8px; resize:vertical; border:1px solid var(--line); border-radius:8px; background:#fcfaf7; color:inherit; font:12px/1.5 ui-monospace, monospace; }
@@ -111,3 +108,24 @@ dialog li button { width:100%; text-align:left; margin-bottom:5px; }
 .saved-preset-actions button { padding:6px 9px; font-size:14px; }
 .preset-status { margin:0; color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
 .preset-status[data-error] { color:#854321; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.background-picker { display:flex; align-items:center; gap:9px; width:100%; margin:0 0 12px; text-align:left; }
+.background-picker span:nth-child(2) { flex:1; }
+.background-picker canvas { width:80px; height:20px; flex:none; border-radius:3px; image-rendering:pixelated; }
+.layer-actions select { flex:1 1 124px; width:auto; margin:0; }
+#background-dialog { width:min(940px,calc(100% - 32px)); max-height:84vh; }
+.gallery-controls { margin-top:14px; }
+.background-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(136px,1fr)); gap:8px; }
+.background-grid button { display:grid; gap:6px; justify-items:start; text-align:left; padding:7px; color:inherit; }
+.background-grid button[aria-pressed=true] { color:white; }
+.background-grid canvas { width:100%; aspect-ratio:4; border-radius:4px; background:#141615; image-rendering:pixelated; }
+.background-grid span { font-size:13px; overflow-wrap:anywhere; }
+#clip-build { align-self:center; padding-inline:6px; }
+
+.studio-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; }
+.studio-heading h1 { margin:0; }
+.output-settings { margin:16px 0 0; padding:9px 14px 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
+.output-settings > summary { cursor:pointer; padding:4px 0 8px; font-weight:750; }
+.output-clock { align-items:start; gap:20px; }
+.output-clock .speed-label { margin-top:0; }
+@media (max-width: 480px) { .output-clock { grid-template-columns:1fr; gap:0; } }

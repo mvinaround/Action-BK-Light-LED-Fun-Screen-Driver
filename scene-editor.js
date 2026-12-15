@@ -1,7 +1,9 @@
+import { attachBackgroundGallery } from './background-gallery.js';
+import { attachMediaTools, mediaKinds, mediaDefaults } from './layer-media.js';
 import { createPresetLibrary } from './scene-presets.js';
 import { shaderGroups } from './shader-library.js';
 import { shaders, validateShader } from './shader-background.js';
-import { effects, renderScene } from './scene-render.js';
+import { effects, renderScene, classicBackgrounds, textKinds, layerMotions, textRotations } from './scene-render.js';
 
 const byId = id => document.getElementById(id);
 const storageKey = 'pixel-sign-scene-v1';
@@ -10,7 +12,7 @@ const images = new Map();
 
 function textLayer(text = 'TEXT', overrides = {}) {
   return {
-    kind: 'text', text, 'scale-x': 100, 'scale-y': 100, x: 32, y: 8, size: 12, opacity: 100, visible: true,
+    kind: 'text', text, tracking: 0, slant: 'normal', depth: 4, rotation: 'Spin', 'scale-x': 100, 'scale-y': 100, x: 32, y: 8, size: 12, opacity: 100, visible: true,
     motion: 'Still', font: 'monospace', weight: 'bold', fill: 'Solid',
     direction: 'horizontal', a: '#f5ffff', b: '#52e7ef', outline: true, ...overrides
   };
@@ -38,7 +40,7 @@ const number = (value, min, max, fallback) => Number.isFinite(value)
 const color = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
 const text = (value, length) => typeof value === 'string' ? value.slice(0, length) : '';
 const directions = ['horizontal', 'vertical', 'diagonal'];
-const fonts = ['monospace', 'sans-serif', 'serif', 'Georgia, serif', 'Impact, sans-serif'];
+const fonts = ['monospace', 'sans-serif', 'serif', 'Georgia, serif', 'Impact, sans-serif', 'Verdana, sans-serif', 'Courier New, monospace', 'Arial Black, sans-serif'];
 
 function presetImage(value) {
   if (!value) return '';
@@ -60,28 +62,43 @@ function validatePreset({ scene: source, output }) {
   const scene = design('blank');
   const bg = source.background;
   const shaderCode = text(bg.shaderCode, 131072);
-  scene.duration = number(source.duration, 1, 8, 4);
+  scene.duration = number(source.duration, 1, 30, 4);
   scene.antialias = oneOf(source.antialias, ['smooth', 'crisp', 'supersampled'], 'smooth');
   scene.background = {
-    style: oneOf(bg.style, ['Solid', 'Gradient', 'Image', 'ShaderToy', ...Object.keys(effects)], 'Solid'),
+    style: oneOf(bg.style, ['Solid', 'Gradient', 'Image', 'ShaderToy', ...Object.keys(effects), ...classicBackgrounds], 'Solid'),
     a: color(bg.a, scene.background.a), b: color(bg.b, scene.background.b),
     direction: oneOf(bg.direction, directions, 'diagonal'), strength: number(bg.strength, 0, 100, 100),
     image: presetImage(bg.image), shaderTexture: presetImage(bg.shaderTexture),
-    shaderCode, shaderName: shaderCode ? (shaders[bg.shaderName] === shaderCode ? bg.shaderName : 'Custom') : 'Warp grid',
+    shaderCode, customCode: text(bg.customCode, 131072), shaderName: shaderCode ? (shaders[bg.shaderName] === shaderCode ? bg.shaderName : 'Custom') : 'Warp grid',
     shaderFraming: oneOf(bg.shaderFraming, ['auto', 'native', 'crop', 'stretch'], 'auto'),
     shaderSpeed: number(bg.shaderSpeed, 0, 3, 1),
-    shaderStartFrame: Math.round(number(bg.shaderStartFrame, 0, 2000, 0))
+    shaderStartFrame: Math.round(number(bg.shaderStartFrame, 0, 7500, 0))
   };
   scene.layers = source.layers.map(layer => {
-    if (layer?.kind !== 'logo' && layer?.kind !== 'text') throw new Error('The preset contains an unknown layer type.');
+    if (!layer || !['logo', ...textKinds, ...mediaKinds].includes(layer.kind)) throw new Error('The preset contains an unknown layer type.');
     const position = {
-      x: number(layer.x, 0, 63, 32), y: number(layer.y, 0, 15, 8), size: number(layer.size, 3, 16, 12),
+      x: number(layer.x, -64, 128, 32), y: number(layer.y, -32, 48, 8), size: number(layer.size, 3, 16, 12),
       opacity: number(layer.opacity, 0, 100, 100), visible: layer.visible !== false,
-      motion: oneOf(layer.motion, ['Still', 'Drift', 'Bounce', 'Pulse'], 'Still')
+      motion: oneOf(layer.motion, layerMotions, 'Still')
     };
     if (layer.kind === 'logo') return { kind: 'logo', ...position, name: text(layer.name, 100), image: presetImage(layer.image) };
+    if (mediaKinds.includes(layer.kind)) {
+      if (!Array.isArray(layer.clip) || layer.clip.length > 300) throw new Error('The preset contains an invalid media clip.');
+      return {
+        kind: layer.kind, ...position, name: text(layer.name, 100),
+        clip: layer.clip.map(item => ({ image: presetImage(item?.image), delay: number(item?.delay, 20, 60000, 100) })),
+        'box-width': number(layer['box-width'], 1, 128, 64), 'box-height': number(layer['box-height'], 1, 64, 16),
+        zoom: number(layer.zoom, 100, 400, 100), 'crop-x': number(layer['crop-x'], 0, 100, 50),
+        'crop-y': number(layer['crop-y'], 0, 100, 50), 'media-speed': number(layer['media-speed'], 25, 300, 100),
+        fit: oneOf(layer.fit, ['contain', 'cover', 'stretch'], 'contain'),
+        loop: oneOf(layer.loop, ['forward', 'reverse', 'pingpong'], 'forward')
+      };
+    }
     return textLayer(text(layer.text, 60), {
-      ...position, font: oneOf(layer.font, fonts, 'monospace'),
+      kind: layer.kind, ...position, tracking: number(layer.tracking, -2, 6, 0),
+      slant: oneOf(layer.slant, ['normal', 'italic'], 'normal'),
+      depth: number(layer.depth, 1, 8, 4), rotation: oneOf(layer.rotation, textRotations, 'Spin'),
+      font: oneOf(layer.font, fonts, 'monospace'),
       weight: oneOf(layer.weight, ['normal', 'bold'], 'bold'),
       fill: oneOf(layer.fill, ['Solid', 'Gradient'], 'Solid'), direction: oneOf(layer.direction, directions, 'horizontal'),
       a: color(layer.a, '#f5ffff'), b: color(layer.b, '#52e7ef'), outline: layer.outline !== false,
@@ -125,7 +142,7 @@ async function prepareImage(file) {
 }
 
 function labelFor(layer) {
-  return layer.kind === 'text' ? layer.text.trim() || 'Text' : layer.name || 'Logo';
+  return textKinds.includes(layer.kind) ? layer.text.trim() || 'Text' : layer.name || 'Image';
 }
 
 export function createSceneEditor(onChange, onShaderScrub, outputControls) {
@@ -175,21 +192,27 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
   }
 
   window.addEventListener('pagehide', () => { if (drawPending) save(); });
+  const imageUrls = current => [
+    current.background.image, current.background.shaderTexture,
+    ...current.layers.flatMap(layer => [layer.image, ...(layer.clip?.map(frame => frame.image) || [])])
+  ];
+
   function changed() {
     if (drawPending) return;
     drawPending = true;
     requestAnimationFrame(() => {
       drawPending = false;
-      const used = new Set([scene.background.image, scene.background.shaderTexture, ...scene.layers.map(layer => layer.image)]);
+      const used = new Set(imageUrls(scene));
       for (const key of images.keys()) if (!used.has(key)) images.delete(key);
       save();
+      refreshBackground();
       onChange();
     });
   }
 
-  const bgFields = ['style', 'a', 'b', 'direction', 'strength'];
+  const bgFields = ['a', 'b', 'direction', 'strength'];
   const layerFields = ['text', 'font', 'weight', 'scale-x', 'scale-y', 'fill', 'a', 'b', 'direction', 'outline',
-    'x', 'y', 'size', 'motion', 'opacity', 'visible'];
+    'x', 'y', 'size', 'motion', 'opacity', 'visible', 'tracking', 'slant', 'depth', 'rotation', ...Object.keys(mediaDefaults)];
   const control = (prefix, id) => byId(`${prefix}-${id}`);
   const setField = (field, value) => {
     if (value === undefined) return;
@@ -207,7 +230,11 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
     byId('bg-direction').labels[0].hidden = !gradient;
     byId('bg-image-field').hidden = style !== 'Image';
     byId('layer-fields').hidden = !selected;
-    byId('layer-text-fields').hidden = selected?.kind !== 'text';
+    byId('layer-text-fields').hidden = !textKinds.includes(selected?.kind);
+    byId('layer-3d-fields').hidden = selected?.kind !== 'text3d';
+    byId('layer-outline').parentElement.hidden = selected?.kind === 'text3d';
+    byId('layer-media-fields').hidden = !mediaKinds.includes(selected?.kind);
+    byId('layer-size-field').hidden = mediaKinds.includes(selected?.kind);
     byId('layer-logo-fields').hidden = selected?.kind !== 'logo';
     byId('layer-b-field').hidden = selected?.fill !== 'Gradient';
     byId('layer-direction').hidden = selected?.fill !== 'Gradient';
@@ -216,7 +243,7 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
     byId('layer-up').disabled = index < 0 || index === scene.layers.length - 1;
     byId('layer-down').disabled = index <= 0;
     byId('remove-layer').disabled = index < 0;
-    byId('add-text').disabled = byId('add-logo').disabled = scene.layers.length >= MAX_LAYERS;
+    byId('add-layer').disabled = scene.layers.length >= MAX_LAYERS;
   }
 
   function renderStack() {
@@ -229,7 +256,8 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
 
   function sync() {
     for (const id of bgFields) setField(control('bg', id), scene.background[id]);
-    for (const id of layerFields) setField(control('layer', id), selected?.[id] ?? (id.startsWith('scale-') ? 100 : undefined));
+    for (const id of layerFields) setField(control('layer', id), selected?.[id] ?? textLayer()[id]);
+    syncMedia(selected);
     byId('scene-duration').value = scene.duration;
     byId('scene-aa').value = scene.antialias || 'smooth';
     renderStack();
@@ -250,11 +278,6 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
           if (event.type === 'change') input.value = value;
         } else if (input.type === 'checkbox') value = input.checked;
         object[key] = value;
-        if (prefix === 'bg' && key === 'style' && Object.hasOwn(effects, value)) {
-          [object.a, object.b] = effects[value];
-          setField(byId('bg-a'), object.a);
-          setField(byId('bg-b'), object.b);
-        }
         if (key === 'text') renderStack();
         updateConditions();
         changed();
@@ -264,13 +287,28 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
     }
   }
 
-  byId('bg-style').append(...['Solid', 'Gradient', 'Image', 'ShaderToy', ...Object.keys(effects)].map(name => new Option(name)));
+  const refreshBackground = attachBackgroundGallery({
+    current: () => scene, images,
+    apply(background) {
+      scene.background = background;
+      syncShader();
+      sync();
+      changed();
+      if (background.style === 'Image' && !background.image) byId('bg-image').click();
+    }
+  });
+  const syncMedia = attachMediaTools({
+    selected: () => selected,
+    loadImages: urls => Promise.all([...new Set(urls)].map(loadImage)),
+    update() { renderStack(); changed(); },
+    report
+  });
   bind('bg', bgFields, () => scene.background);
   bind('layer', layerFields, () => selected);
 
   byId('scene-duration').onchange = event => {
     const value = event.target.valueAsNumber;
-    if (Number.isFinite(value)) scene.duration = Math.max(1, Math.min(8, value));
+    if (Number.isFinite(value)) scene.duration = Math.max(1, Math.min(30, value));
     event.target.value = scene.duration;
     changed();
   };
@@ -304,14 +342,20 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
     changed();
   }
 
-  byId('add-text').onclick = () => {
-    add(textLayer());
-    byId('layer-text').focus();
-    byId('layer-text').select();
-  };
-  byId('add-logo').onclick = () => {
-    add({ kind: 'logo', name: 'Logo', image: '', x: 10, y: 8, size: 10, opacity: 100, motion: 'Still', visible: true });
-    byId('layer-image').click();
+  byId('add-layer').onclick = () => {
+    const kind = byId('layer-kind').value;
+    if (textKinds.includes(kind)) {
+      add(textLayer(kind === 'text3d' ? 'PIXEL' : 'TEXT', { kind, motion: kind === 'scroll' ? 'Scroll left' : 'Still' }));
+      byId('layer-text').focus();
+      byId('layer-text').select();
+    } else if (kind === 'logo') {
+      add({ kind, name: 'Image', image: '', x: 10, y: 8, size: 10, opacity: 100, motion: 'Still', visible: true });
+      byId('layer-image').click();
+    } else {
+      add({ kind, ...mediaDefaults, name: kind === 'gif' ? 'Animated GIF' : 'Video clip', clip: [],
+        x: 32, y: 8, opacity: 100, motion: 'Still', visible: true });
+      byId('layer-media-file').click();
+    }
   };
   byId('remove-layer').onclick = () => {
     const index = scene.layers.indexOf(selected);
@@ -385,6 +429,7 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
       validateShader(code);
       scene.background.shaderCode = code;
       scene.background.shaderName = name;
+      if (name === 'Custom') scene.background.customCode = code;
       shaderFeedback('Shader applied.');
       changed();
     } catch (error) {
@@ -427,16 +472,17 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
 
   sync();
   syncShader();
-  function loadSceneImages() {
+  async function loadSceneImages() {
     const current = scene;
-    const urls = new Set([current.background.image, current.background.shaderTexture, ...current.layers.map(layer => layer.image)]);
-    for (const url of urls) {
-      if (!url || images.has(url)) continue;
-      loadImage(url).then(() => { if (scene === current) onChange(); }, () => {
-        if (scene === current) report('A saved image could not be loaded.');
-      });
-    }
+    const urls = [...new Set(imageUrls(current))].filter(url => url && !images.has(url));
+    if (!urls.length) return;
+    const results = await Promise.allSettled(urls.map(loadImage));
+    if (scene !== current) return;
+    if (results.some(result => result.status === 'rejected')) report('A saved image could not be loaded.');
+    refreshBackground();
+    onChange();
   }
+  refreshBackground();
   loadSceneImages();
   createPresetLibrary({
     current: () => ({ scene: structuredClone(scene), output: outputControls.read() }),
@@ -458,6 +504,7 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
       return result;
     } catch (error) {
       if (scene.background.style === 'ShaderToy') shaderFeedback(error.message, true);
+      else report(error.message || 'The composition could not render.');
       throw error;
     }
   } };

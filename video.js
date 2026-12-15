@@ -1,5 +1,3 @@
-import { fit } from './media.js';
-
 export const VIDEO_FRAME_LIMIT = 300;
 
 function waitForVideo(video, event, signal, start) {
@@ -47,8 +45,8 @@ export function videoLoopOptions(start, end, fps, direction) {
   return { count, loopCount: direction === 'pingpong' && count > 1 ? 2 * count - 2 : count };
 }
 
-export async function makeVideoLoop(video, options, signal, progress) {
-  const { start, end, fps, resize, direction } = options;
+export async function makeVideoLoop(video, options, signal, progress, capture) {
+  const { start, end, fps, direction = 'forward' } = options;
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > video.duration) {
     throw new Error('Enter a start and end within the clip. End must be after start.');
   }
@@ -62,7 +60,7 @@ export async function makeVideoLoop(video, options, signal, progress) {
     if (Math.abs(video.currentTime - time) > .0001) {
       await waitForVideo(video, 'seeked', signal, () => { video.currentTime = time; });
     }
-    frames.push({ rgba: fit(video, resize, video.videoWidth, video.videoHeight), delay });
+    frames.push({ image: capture(video, video.videoWidth, video.videoHeight), delay });
     if (index % 8 === 0 || index === count - 1) progress(index + 1, count);
   }
   if (direction === 'reverse') return frames.reverse();

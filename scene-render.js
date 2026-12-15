@@ -1,6 +1,8 @@
+import { clipSequence, clipFrame, drawMediaLayer, mediaKinds } from './layer-media.js';
+import { drawText3D, textGeometry } from './text3d.js';
 import { shaders, prepareShader } from './shader-background.js';
-import { frameTiming } from './timeline.js';
-import { frame, WIDTH, HEIGHT } from './media.js';
+import { durationOf, frameTiming } from './timeline.js';
+import { frame, WIDTH, HEIGHT, presetAnimation } from './media.js';
 
 export const effects = {
   'Sunset drive': ['#ff7848', '#b62cff'],
@@ -89,15 +91,9 @@ function effect(ctx, style, a, b, t) {
   }
 }
 
-export function effectAnimation(name, speed, fps) {
-  const colors = effects[name];
-  const sourceDelay = 150 - speed * 12;
-  const { count, delay } = fps ? frameTiming(32 * sourceDelay, fps) : { count: 32, delay: sourceDelay };
-  return { frames: Array.from({ length: count }, (_, index) => ({
-    rgba: frame(ctx => effect(ctx, name, ...colors, index / count)),
-    delay
-  })) };
-}
+export const classicBackgrounds = ['Aurora', 'Rainbow sweep', 'Heartbeat', 'Panel test'];
+const classicFrames = new Map();
+const classicCanvas = makeSurface(1);
 
 function drawBackground(ctx, background, images, t, shaderFrame, framing) {
   const { style, a, b, direction, image, strength } = background;
@@ -111,6 +107,12 @@ function drawBackground(ctx, background, images, t, shaderFrame, framing) {
     } else {
       ctx.drawImage(shaderFrame, 0, 0, WIDTH, HEIGHT);
     }
+  } else if (classicBackgrounds.includes(style)) {
+    if (!classicFrames.has(style)) classicFrames.set(style, presetAnimation(style, 5).frames);
+    const frames = classicFrames.get(style);
+    const rgba = frames[Math.floor(t * frames.length)].rgba;
+    classicCanvas.putImageData(new ImageData(rgba, WIDTH, HEIGHT), 0, 0);
+    ctx.drawImage(classicCanvas.canvas, 0, 0, WIDTH, HEIGHT);
   } else if (images.has(image) && style === 'Image') {
     const source = images.get(image);
     const scale = Math.max(WIDTH / source.width, HEIGHT / source.height);
@@ -132,40 +134,73 @@ function drawBackground(ctx, background, images, t, shaderFrame, framing) {
   ctx.restore();
 }
 
-function drawLayer(ctx, layer, images, time, crisp) {
+export const textKinds = ['text', 'scroll', 'text3d'];
+export const layerMotions = ['Still', 'Drift', 'Bounce', 'Pulse', 'Slide', 'Scroll left', 'Scroll right', 'Blink', 'Pop', 'Reveal'];
+export const textRotations = ['Still', 'Spin', 'Tilt', 'Tumble', 'Rock', 'Flip', 'Corkscrew'];
+
+function drawLayer(ctx, layer, images, time, elapsed, crisp, prepared) {
   if (!layer.visible) return;
   const phase = time * TAU;
-  const x = layer.x + (layer.motion === 'Drift' ? Math.round(5 * Math.sin(phase)) : 0);
-  const y = layer.y + (layer.motion === 'Bounce' ? Math.round(Math.sin(phase) * 2) : 0);
-  const opacity = layer.opacity / 100 * (layer.motion === 'Pulse' ? .55 + .45 * Math.cos(phase) : 1);
+  const wave = Math.sin(phase);
+  let x = layer.x;
+  let y = layer.y;
+  let opacity = layer.opacity / 100;
+  let pop = 1;
+  switch (layer.motion) {
+    case 'Drift': x += Math.round(5 * wave); break;
+    case 'Bounce': y += Math.round(wave * 2); break;
+    case 'Slide': x += 16 * wave; break;
+    case 'Scroll left': x += (0.5 - time) * (WIDTH * 2 + 8); break;
+    case 'Scroll right': x += (time - 0.5) * (WIDTH * 2 + 8); break;
+    case 'Pulse': opacity *= .55 + .45 * Math.cos(phase); break;
+    case 'Blink': opacity *= time < .68 ? 1 : 0; break;
+    case 'Pop': pop = .85 + .25 * wave; break;
+  }
   ctx.save();
   ctx.globalAlpha = opacity;
-  if (layer.kind === 'logo') {
+  if (layer.motion === 'Reveal') {
+    ctx.beginPath();
+    ctx.rect(0, 0, WIDTH * (.5 - .5 * Math.cos(phase)), HEIGHT);
+    ctx.clip();
+  }
+  if (mediaKinds.includes(layer.kind)) {
+    const source = prepared?.duration && images.get(clipFrame(prepared.sequence, elapsed * layer['media-speed'] / 100, prepared.duration));
+    if (source) {
+      ctx.translate(x, y);
+      ctx.scale(pop, pop);
+      drawMediaLayer(ctx, source, layer, 0, 0);
+    }
+  } else if (layer.kind === 'logo') {
     const source = images.get(layer.image);
     if (source) {
-      const width = Math.min(64, Math.max(1, Math.round(layer.size * source.width / source.height)));
-      ctx.drawImage(source, Math.round(x - width / 2), Math.round(y - layer.size / 2), width, layer.size);
+      const h = layer.size * pop, w = Math.min(WIDTH, h * source.width / source.height);
+      ctx.drawImage(source, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
     }
   } else {
     const target = crisp ? mask : ctx;
     if (crisp) mask.clearRect(0, 0, WIDTH, HEIGHT);
     target.save();
     target.translate(x, y);
-    target.scale((layer['scale-x'] ?? 100) / 100, (layer['scale-y'] ?? 100) / 100);
-    target.font = `${layer.weight} ${layer.size}px ${layer.font}`;
-    target.textAlign = 'center';
-    target.textBaseline = 'middle';
-    const width = Math.max(1, Math.min(64, target.measureText(layer.text).width));
-    target.fillStyle = layer.fill === 'Gradient'
-      ? gradient(target, [layer.a, layer.b], layer.direction, -width / 2, -layer.size / 2, width, layer.size)
-      : layer.a;
-    if (layer.outline) {
-      target.lineWidth = 2;
-      target.lineJoin = 'round';
-      target.strokeStyle = '#000';
-      target.strokeText(layer.text, 0, 0, 64);
+    target.scale((layer['scale-x'] ?? 100) / 100 * pop, (layer['scale-y'] ?? 100) / 100 * pop);
+    if (layer.kind === 'text3d') {
+      drawText3D(target, prepared, layer, phase);
+    } else {
+      target.font = `${layer.slant || 'normal'} ${layer.weight} ${layer.size}px ${layer.font}`;
+      target.letterSpacing = `${layer.tracking ?? 0}px`;
+      target.textAlign = 'center';
+      target.textBaseline = 'middle';
+      const width = Math.max(1, Math.min(64, target.measureText(layer.text).width));
+      target.fillStyle = layer.fill === 'Gradient'
+        ? gradient(target, [layer.a, layer.b], layer.direction, -width / 2, -layer.size / 2, width, layer.size)
+        : layer.a;
+      if (layer.outline) {
+        target.lineWidth = 2;
+        target.lineJoin = 'round';
+        target.strokeStyle = '#000';
+        target.strokeText(layer.text, 0, 0, 64);
+      }
+      target.fillText(layer.text, 0, 0, 64);
     }
-    target.fillText(layer.text, 0, 0, 64);
     target.restore();
     if (crisp) {
       const edges = mask.getImageData(0, 0, WIDTH, HEIGHT);
@@ -182,7 +217,15 @@ function drawLayer(ctx, layer, images, time, crisp) {
 export function renderScene(scene, images, speed, fps, firstFrameOnly = false) {
   const shaderBackground = scene.background.style === 'ShaderToy';
   const continuous = shaderBackground || Object.hasOwn(effects, scene.background.style) ||
-    scene.layers.some(layer => layer.visible && layer.motion !== 'Still');
+    classicBackgrounds.includes(scene.background.style) || scene.layers.some(layer => layer.visible &&
+      (layer.motion !== 'Still' || (layer.kind === 'text3d' && layer.rotation !== 'Still') || layer.clip?.length > 1));
+  const prepared = scene.layers.map(layer => {
+    if (layer.kind === 'text3d') return textGeometry(layer);
+    if (layer.clip?.length) {
+      const sequence = clipSequence(layer.clip, layer.loop);
+      return { sequence, duration: durationOf(sequence) };
+    }
+  });
   const duration = scene.duration * 1000 * (5 / speed);
   const { count, delay } = continuous ? frameTiming(duration, fps) : { count: 1, delay: duration };
   const scale = scene.antialias === 'supersampled' ? SAMPLE_SCALE : 1;
@@ -210,7 +253,7 @@ export function renderScene(scene, images, speed, fps, firstFrameOnly = false) {
         }
         target.imageSmoothingEnabled = !crisp;
         drawBackground(target, scene.background, images, t, shader?.(index), framing);
-        scene.layers.forEach(layer => drawLayer(target, layer, images, t, crisp));
+        scene.layers.forEach((layer, i) => drawLayer(target, layer, images, t, index * delay, crisp, prepared[i]));
         target.restore();
         if (useSupersampling) {
           ctx.save();

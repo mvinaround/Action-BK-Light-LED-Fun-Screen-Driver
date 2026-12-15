@@ -1,22 +1,17 @@
 import { createColorControls, renderColors } from './color-rendering.js';
 import './style.css';
-import { WIDTH, HEIGHT, textAnimation, presetAnimation, importMedia, encodeMedia } from './media.js';
+import { WIDTH, HEIGHT, encodeMedia } from './media.js';
 import { createSceneEditor } from './scene-editor.js';
-import { effects, effectAnimation } from './scene-render.js';
-import { text3dAnimation } from './text3d.js';
 import { debug, downloadFile } from './debug.js';
-import { durationOf, gifFrameDelays, sampleFrames } from './timeline.js';
-import { makeVideoLoop, withVideo } from './video.js';
+import { durationOf, gifFrameDelays } from './timeline.js';
 import { connectSign, sendLiveFrame, uploadMedia, uploadChunkSizes } from './bluetooth.js';
 
 const byId = id => document.getElementById(id);
 const preview = byId('preview').getContext('2d');
-const modeButtons = [...document.querySelectorAll('[data-mode]')];
 const picker = byId('picker');
 const play = byId('play');
 const send = byId('send');
 const connect = byId('connect');
-let mode = 'compose';
 let animation;
 let shaderScrubPreview;
 let playing = false;
@@ -25,13 +20,7 @@ let link;
 let connecting = false;
 let sending = false;
 let streaming = false;
-let busyLoading = false;
-let importVersion = 0;
-let videoTask;
-let videoFile;
-let videoDuration;
 let exporting = false;
-let settingsTimer;
 let preparedUpload;
 
 const fpsChoice = () => Number(byId('fps').value) || undefined;
@@ -42,7 +31,7 @@ const colorControls = createColorControls(() => {
   if (animation) applyAnimation(animation.source, false);
 });
 const sceneEditor = createSceneEditor(
-  () => { if (mode === 'compose') refresh(); },
+  refresh,
   () => {
     try {
       const first = sceneEditor.animation(Number(byId('speed').value), fpsChoice() || 12, true);
@@ -64,7 +53,6 @@ const sceneEditor = createSceneEditor(
     }
   }
 );
-byId('preset').append(...Object.keys(effects).map(name => new Option(name)));
 
 function status(message, error = false) {
   byId('status').textContent = message;
@@ -117,9 +105,9 @@ function updateControls() {
   connect.textContent = link ? 'Disconnect' : connecting ? 'Connecting…' : 'Connect sign';
   connect.disabled = connecting || sending;
   play.textContent = playing ? 'Ⅱ  Pause' : '▶  Play';
-  play.disabled = busyLoading || Boolean(shaderScrubPreview) || !animation || animation.frames.length < 2;
+  play.disabled = Boolean(shaderScrubPreview) || !animation || animation.frames.length < 2;
   send.textContent = streaming ? '■  Stop streaming' : sending ? 'Sending…' : '↑  Send to sign';
-  send.disabled = !link || sending || (!streaming && Boolean(shaderScrubPreview)) || (!streaming && (!animation || busyLoading));
+  send.disabled = !link || sending || (!streaming && Boolean(shaderScrubPreview)) || (!streaming && !animation);
   const live = byId('delivery').value === 'live';
   byId('delivery').disabled = sending || streaming;
   byId('upload-timing').disabled = byId('upload-transport').disabled = sending;
@@ -137,8 +125,7 @@ function updateControls() {
   }
   byId('export').hidden = !animation;
   byId('export').textContent = animation?.frames.length === 1 ? 'Export PNG' : 'Export GIF';
-  byId('export').disabled = busyLoading || exporting || Boolean(shaderScrubPreview);
-  byId('build-loop').disabled = !videoDuration || busyLoading;
+  byId('export').disabled = exporting || Boolean(shaderScrubPreview);
   if (animation) {
     const { frames, duration } = animation;
     const rate = averageRate(frames.length, duration);
@@ -191,95 +178,19 @@ function applyAnimation(next, restart = true) {
   if (restart) start = performance.now();
 }
 
-async function refresh() {
-  clearTimeout(settingsTimer);
+function refresh() {
   shaderScrubPreview = undefined;
-  if (mode === 'video') return;
-  const version = ++importVersion;
   const speed = Number(byId('speed').value);
   byId('speed-value').value = speed;
-  animation = undefined;
-  busyLoading = false;
   try {
-    let next;
-    if (mode === 'compose') {
-      next = sceneEditor.animation(speed, fpsChoice() || 12);
-    } else if (mode === 'text' && byId('message').value.trim()) {
-      next = textAnimation(byId('message').value, byId('color').value, speed, fpsChoice());
-    } else if (mode === 'text3d' && byId('message3d').value.trim()) {
-      const depth = Math.max(1, Math.min(8, Number(byId('depth3d').value) || 4));
-      next = text3dAnimation(byId('message3d').value, byId('color3d').value, depth, byId('motion3d').value, speed, fpsChoice() || 12);
-    } else if (mode === 'preset') {
-      const name = byId('preset').value;
-      next = Object.hasOwn(effects, name) ? effectAnimation(name, speed, fpsChoice()) : presetAnimation(name, speed, fpsChoice());
-    } else if (mode === 'file' && byId('file').files.length) {
-      const file = byId('file').files[0];
-      busyLoading = true;
-      byId('file-info').textContent = 'Preparing preview…';
-      updateControls();
-      const frames = await importMedia(file, byId('fit').value);
-      if (version !== importVersion) return;
-      for (const frame of frames) frame.delay = Math.max(20, Math.round(frame.delay * 5 / speed / 10) * 10);
-      byId('file-info').textContent = `${frames.length} ${frames.length === 1 ? 'frame' : 'frames'} · 64 × 16 output`;
-      next = { frames, thumbnail: frames[0].rgba };
-    }
-    if (next) {
-      if ((mode === 'file' || (mode === 'preset' && byId('preset').value === 'Panel test')) && fpsChoice() && next.frames.length > 1) {
-        if (durationOf(next.frames) * fpsChoice() > 600_000) {
-          throw new Error('Choose a lower frame rate to fit 600 output frames.');
-        }
-        next.frames = sampleFrames(next.frames, fpsChoice());
-      }
-      applyAnimation(next);
-      debug(`Prepared ${mode} preview with ${next.frames.length} frame(s).`);
-    }
+    applyAnimation(sceneEditor.animation(speed, fpsChoice() || 12));
   } catch (error) {
-    if (version !== importVersion) return;
-    if (mode === 'file') byId('file-info').textContent = error.message || 'This file could not be opened.';
+    animation = undefined;
     debug(error.message || 'Preparing preview failed.', 'error');
   }
-  busyLoading = false;
-  start = performance.now();
   updateControls();
 }
 
-for (const button of modeButtons) {
-  button.onclick = () => {
-    if (mode === button.dataset.mode) return;
-    if (mode === 'video') {
-      videoTask?.abort();
-      busyLoading = false;
-      if (!videoDuration) videoFile = undefined;
-    }
-    shaderScrubPreview = undefined;
-    mode = button.dataset.mode;
-    for (const item of modeButtons) {
-      const selected = item === button;
-      item.setAttribute('aria-pressed', selected);
-      byId(`${item.dataset.mode}-panel`).hidden = !selected;
-    }
-    playing = false;
-    byId('speed-controls').hidden = mode === 'video';
-    if (mode === 'video') {
-      importVersion++;
-      animation = undefined;
-      if (videoDuration) byId('video-info').textContent = 'Select Build loop to prepare the selected clip.';
-      else {
-        byId('video-file').value = '';
-        byId('video-info').textContent = 'Choose an MP4 or WebM to start.';
-      }
-      updateControls();
-    } else refresh();
-  };
-}
-
-for (const id of ['message', 'color', 'preset', 'file', 'fit']) byId(id).addEventListener('input', refresh);
-for (const id of ['message3d', 'color3d', 'depth3d', 'motion3d']) {
-  byId(id).addEventListener('input', () => {
-    clearTimeout(settingsTimer);
-    settingsTimer = setTimeout(refresh, 150);
-  });
-}
 const transportPreference = 'pixel-sign-upload-transport';
 const transportControl = byId('upload-transport');
 try {
@@ -291,101 +202,13 @@ transportControl.onchange = () => {
 };
 
 byId('delivery').onchange = byId('upload-timing').onchange = updateControls;
-byId('fps').onchange = () => mode === 'video' ? invalidateVideo() : refresh();
+byId('fps').onchange = refresh;
 byId('speed').oninput = () => { byId('speed-value').value = byId('speed').value; };
 byId('speed').onchange = refresh;
 play.onclick = () => {
   playing = !playing;
   start = performance.now();
   updateControls();
-};
-
-const videoInfo = byId('video-info');
-const timeIn = byId('video-in');
-const timeOut = byId('video-out');
-
-function invalidateVideo() {
-  if (!videoDuration) return;
-  videoTask?.abort();
-  busyLoading = false;
-  animation = undefined;
-  playing = false;
-  videoInfo.textContent = 'Settings changed. Select Build loop to update the preview.';
-  updateControls();
-}
-
-for (const id of ['video-in', 'video-out', 'video-fit', 'video-loop']) {
-  byId(id).addEventListener('input', invalidateVideo);
-}
-
-byId('video-file').onchange = async () => {
-  videoTask?.abort();
-  const task = videoTask = new AbortController();
-  videoFile = byId('video-file').files[0];
-  videoDuration = undefined;
-  timeIn.disabled = timeOut.disabled = true;
-  animation = undefined;
-  playing = false;
-  busyLoading = Boolean(videoFile);
-  updateControls();
-  videoInfo.textContent = videoFile ? 'Reading the clip…' : 'Choose an MP4 or WebM to start.';
-  if (!videoFile) return;
-
-  try {
-    await withVideo(videoFile, task.signal, video => {
-      videoDuration = video.duration;
-      timeIn.value = 0;
-      timeIn.max = timeOut.max = video.duration;
-      timeOut.value = Math.min(video.duration, 5);
-      timeIn.disabled = timeOut.disabled = false;
-      videoInfo.textContent = `${video.videoWidth} × ${video.videoHeight} source · ${video.duration.toFixed(2)} s. Choose a trim and build the loop.`;
-      debug(`Opened a ${video.videoWidth} × ${video.videoHeight} video (${video.duration.toFixed(2)} s).`);
-    });
-  } catch (error) {
-    if (!task.signal.aborted) {
-      videoInfo.textContent = error.message;
-      debug(error.message, 'error');
-    }
-  } finally {
-    if (videoTask === task && mode === 'video') {
-      busyLoading = false;
-      updateControls();
-    }
-  }
-};
-
-byId('build-loop').onclick = async () => {
-  if (!videoFile || !videoDuration || busyLoading) return;
-  videoTask?.abort();
-  const task = videoTask = new AbortController();
-  const options = {
-    start: timeIn.valueAsNumber, end: timeOut.valueAsNumber, fps: fpsChoice() || 12,
-    resize: byId('video-fit').value, direction: byId('video-loop').value
-  };
-  busyLoading = true;
-  playing = false;
-  animation = undefined;
-  updateControls();
-  videoInfo.textContent = 'Preparing the loop…';
-  try {
-    const frames = await withVideo(videoFile, task.signal, video => makeVideoLoop(video, options, task.signal, (done, total) => {
-      videoInfo.textContent = `Decoding frame ${done} of ${total}…`;
-    }));
-    task.signal.throwIfAborted();
-    applyAnimation({ frames });
-    videoInfo.textContent = `Loop ready · ${frames.length} output frames.`;
-    debug(`Built video loop with ${frames.length} frames at a target of ${options.fps} fps (${options.direction}, ${options.resize}).`);
-  } catch (error) {
-    if (!task.signal.aborted) {
-      videoInfo.textContent = error.message;
-      debug(error.message, 'error');
-    }
-  } finally {
-    if (videoTask === task && mode === 'video') {
-      busyLoading = false;
-      updateControls();
-    }
-  }
 };
 
 byId('export').onclick = async () => {
