@@ -23,6 +23,10 @@ On Windows, complete the app's **Pair with your sign** dialog if it appears. The
 
 If an uploaded animation only updates part of the panel, try **Presets → Panel test**. Standalone playback should cycle four horizontal color bands that cover all 16 rows. Uploads use full-size frames with a shared palette. If the panel struggles with faster animations, choose **Compatibility (up to 10 fps)** under **Upload timing**. This option lengthens short delays and keeps every frame.
 
+Use **Cancel connection** to stop setup. **Reconnect** retries the last selected sign without scanning again until you close the app. Use **Connect sign** to choose another device.
+
+**Balanced** uses up to 120 bytes per write. Balanced and Fast pause for 120 ms between acknowledged blocks. Both revert to Compatible after a failed transfer. If notification cleanup fails after final confirmation, the app closes the link and preserves the confirmed result.
+
 Under **Bluetooth upload speed**, choose **Fast** to send up to 244 bytes per write instead of 20. Both modes wait for the same sign acknowledgments. Compatible is the default and is recommended for unreliable Windows links. If a Fast transfer fails, the app saves **Compatible** as the upload speed for subsequent attempts. Transfer failures close the connection; reconnect and send again. Native transfer operations that stop responding for 12 seconds also close the link, rather than leaving it available for further sends. Partially accepted packets are never automatically replayed. The Debug console reports the write method and byte offset when a write fails. The progress bar shows the fraction of Bluetooth bytes written and then waits for the sign’s final confirmation. The status bar shows effective upload throughput. Sending the same animation again reuses its encoded media while it is still open.
 
 ## Composition studio

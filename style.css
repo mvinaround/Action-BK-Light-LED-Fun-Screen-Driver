@@ -55,7 +55,7 @@ dialog li button { width:100%; text-align:left; margin-bottom:5px; }
   .workspace { grid-template-columns:1fr; margin-top:18px; }
 }
 [hidden] { display:none !important; }
-.connect-row { gap:8px; }
+.connect-row { flex-wrap:wrap; gap:8px; }
 .field-pair { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
 .build-loop { display:block; margin:9px 0 14px; width:100%; }
 #video-info { display:block; overflow-wrap:anywhere; }

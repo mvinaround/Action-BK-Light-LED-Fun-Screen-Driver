@@ -3,7 +3,7 @@ const writeId = '0000fa02-0000-1000-8000-00805f9b34fb';
 const notifyId = '0000fa03-0000-1000-8000-00805f9b34fb';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const WINDOW_SIZE = 12 * 1024;
-export const uploadChunkSizes = { compatible: 20, fast: 244 };
+export const uploadChunkSizes = { compatible: 20, balanced: 120, fast: 244 };
 const connectionOwners = new WeakMap();
 
 function invalidateLink(link) {
@@ -66,18 +66,19 @@ export function makeUploadWindows(bytes, animated) {
   return windows;
 }
 
-export async function connectSign(onDisconnect, onSelected, onStage = () => {}) {
-  if (!navigator.bluetooth) throw new Error('Bluetooth is unavailable. Open the desktop app on a computer with Bluetooth.');
-  const device = await navigator.bluetooth.requestDevice({
+export async function connectSign(onDisconnect, onSelected, onStage = () => {}, previous, signal) {
+  if (!previous && !navigator.bluetooth) throw new Error('Bluetooth is unavailable. Open the desktop app on a computer with Bluetooth.');
+  const device = previous ?? await navigator.bluetooth.requestDevice({
     acceptAllDevices: true, optionalServices: [serviceId]
   });
-  onSelected();
+  onSelected(device);
 
   const owner = {};
   connectionOwners.set(device.gatt, owner);
   let cancelled = false;
   let stage;
   let timer;
+  let abort;
   const checkActive = () => {
     if (cancelled || connectionOwners.get(device.gatt) !== owner) {
       // A late connect must not disconnect a newer connection to the same sign.
@@ -122,7 +123,12 @@ export async function connectSign(onDisconnect, onSelected, onStage = () => {}) 
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error('Timed out after 60 seconds. Complete any Bluetooth pairing prompt, then retry.')), 60_000);
     });
-    const link = await Promise.race([openWithRetry(), timeout]);
+    const stopped = new Promise((_, reject) => {
+      abort = () => reject(new DOMException('Connection cancelled', 'AbortError'));
+      signal?.addEventListener('abort', abort, { once: true });
+    });
+    signal?.throwIfAborted();
+    const link = await Promise.race([openWithRetry(), timeout, stopped]);
     device.addEventListener('gattserverdisconnected', onDisconnect, { once: true });
     return link;
   } catch (error) {
@@ -134,6 +140,7 @@ export async function connectSign(onDisconnect, onSelected, onStage = () => {}) 
     throw new Error(`${stage}: ${error.message} ${hint}`, { cause: error });
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
     window.signPicker?.cancelPairing();
   }
 }
@@ -202,6 +209,7 @@ export async function uploadMedia(link, bytes, animated, {
     onWrite(0, total);
     for (const [index, packet] of windows.entries()) {
       acknowledged = false;
+      if (index && transport !== "compatible") await sleep(120);
       trace(`Writing upload window ${index + 1}/${windows.length} (${packet.length} bytes).`);
       await writeChunks(link, packet, {
         chunkSize,
@@ -215,7 +223,13 @@ export async function uploadMedia(link, bytes, animated, {
       progress(index + 1, windows.length);
     }
     await waitFor(() => completed);
-    await gattOperation(link, 'Disable upload notifications', () => notification.stopNotifications());
+    // The panel has committed the upload even if unsubscribe fails.
+    try {
+      await gattOperation(link, 'Disable upload notifications', () => notification.stopNotifications());
+    } catch (error) {
+      trace(error.message);
+      invalidateLink(link);
+    }
   } catch (error) {
     // Never replay a partially accepted packet: reset the connection and require a new upload.
     invalidateLink(link);

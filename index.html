@@ -11,7 +11,7 @@
   <main>
     <div class="studio-heading">
       <h1>Composition studio</h1>
-      <div class="connect-row"><button id="show-debug">Debug console</button><button id="connect" class="outline">Connect sign</button></div>
+      <div class="connect-row"><button id="show-debug">Debug console</button><button id="reconnect" hidden>Reconnect</button><button id="connect" class="outline">Connect sign</button></div>
     </div>
     <div class="workspace">
       <section aria-label="LED preview and playback">
@@ -63,8 +63,8 @@
           <label for="upload-timing">Upload timing</label>
           <select id="upload-timing"><option value="match">Match preview frame rate</option><option value="compatibility">Compatibility (up to 10 fps)</option></select>
           <label for="upload-transport">Bluetooth upload speed</label>
-          <select id="upload-transport" aria-describedby="upload-transport-help"><option value="compatible">Compatible · 20 bytes per write</option><option value="fast">Fast · up to 244 bytes per write</option></select>
-          <small id="upload-transport-help">Fast mode needs a Bluetooth link that supports larger writes.</small>
+          <select id="upload-transport" aria-describedby="upload-transport-help"><option value="compatible">Compatible · 20 bytes per write</option><option value="balanced">Balanced · 120 bytes per write</option><option value="fast">Fast · up to 244 bytes per write</option></select>
+          <small id="upload-transport-help">Try Balanced for quicker uploads. Use Compatible if the link drops.</small>
         </div>
         <p id="delivery-rate" class="delivery-rate" aria-live="polite"></p>
         </details>

@@ -41,7 +41,7 @@ function panel({ failWrite, noAcknowledgments = false, noFinalAcknowledgment = f
 }
 
 test('compatible and fast uploads retain framing, bytes and panel confirmation', async () => {
-  for (const [transport, maxSize] of [['compatible', 20], ['fast', 244]]) {
+  for (const [transport, maxSize] of [['compatible', 20], ['balanced', 120], ['fast', 244]]) {
     const link = panel();
     const bytes = Uint8Array.from({ length: 13_000 }, (_, i) => i % 251);
     const progress = [];
@@ -190,4 +190,29 @@ test('a late failed transfer on an old link does not disconnect a newer connecti
   await failed;
   assert.equal(oldLink.failed, true);
   assert.equal(newLink.device.gatt.connected, true);
+});
+
+test('cancel a hanging setup and reconnect without opening discovery', async t => {
+  const link = panel();
+  installNavigator(t, link.device);
+  navigator.bluetooth.requestDevice = () => assert.fail('unexpected scan');
+  const controller = new AbortController();
+  link.device.gatt.connect = () => new Promise(() => {});
+  const attempt = connectSign(() => {}, () => {}, undefined, link.device, controller.signal);
+  controller.abort();
+  await assert.rejects(attempt, /Connection cancelled/);
+  assert.equal(link.device.gatt.connected, false);
+  link.device.gatt.connect = async () => {
+    link.device.gatt.connected = true;
+    return { getPrimaryService: async () => ({ getCharacteristic: async () => link.writer }) };
+  };
+  const next = await connectSign(() => {}, () => {}, undefined, link.device);
+  assert.equal(next.writer, link.writer);
+});
+
+test('confirmation survives a failed unsubscribe and the broken link closes', async () => {
+  const link = panel();
+  link.notification.stopNotifications = async () => { throw new Error('cleanup failed'); };
+  await uploadMedia(link, new Uint8Array(30), false, { progress() {} });
+  assert.equal(link.device.gatt.connected, false);
 });

@@ -18,6 +18,8 @@ let playing = false;
 let start = 0;
 let link;
 let connecting = false;
+let lastSign, setupController;
+const reconnect = byId('reconnect');
 let sending = false;
 let streaming = false;
 let exporting = false;
@@ -102,8 +104,9 @@ function showUploadProgress(phase, written, total, failed = false) {
 }
 
 function updateControls() {
-  connect.textContent = link ? 'Disconnect' : connecting ? 'Connecting…' : 'Connect sign';
-  connect.disabled = connecting || sending;
+  connect.textContent = link ? 'Disconnect' : setupController ? 'Cancel connection' : connecting ? 'Connecting…' : 'Connect sign';
+  connect.disabled = (connecting && !setupController) || sending;
+  reconnect.hidden = !lastSign || !!link || connecting || sending || streaming;
   play.textContent = playing ? 'Ⅱ  Pause' : '▶  Play';
   play.disabled = Boolean(shaderScrubPreview) || !animation || animation.frames.length < 2;
   send.textContent = streaming ? '■  Stop streaming' : sending ? 'Sending…' : '↑  Send to sign';
@@ -297,7 +300,13 @@ function cancelPicker(reason = 'cancelled') {
 picker.oncancel = event => { event.preventDefault(); cancelPicker(); };
 byId('cancel').onclick = () => cancelPicker();
 
-connect.onclick = async () => {
+reconnect.onclick = () => startConnection(lastSign);
+connect.onclick = () => {
+  if (setupController) return setupController.abort();
+  return startConnection();
+};
+async function startConnection(previous) {
+  if (connecting || sending) return;
   if (link) {
     streaming = false;
     link.device.gatt.disconnect();
@@ -307,15 +316,17 @@ connect.onclick = async () => {
   seenDevices = 0;
   pickerOutcome = undefined;
   updateControls();
-  status('Looking for the sign…');
-  const scanTimeout = window.signPicker && setTimeout(() => cancelPicker('timeout'), 40_000);
-  if (window.signPicker) {
+  const scan = !previous && window.signPicker;
+  const controller = new AbortController();
+  status(previous ? 'Reconnecting…' : 'Looking for the sign…');
+  const scanTimeout = scan && setTimeout(() => cancelPicker('timeout'), 40_000);
+  if (scan) {
     byId('devices').replaceChildren();
     byId('scanning').textContent = 'Looking for nearby Bluetooth devices…';
     byId('scanning').hidden = false;
     picker.showModal();
   }
-  const scanHint = window.signPicker && setTimeout(() => {
+  const scanHint = scan && setTimeout(() => {
     if (picker.open && !seenDevices) {
       byId('scanning').textContent = 'No devices yet. Turn on the sign, close the phone app, and keep the sign close to this computer.';
     }
@@ -326,12 +337,16 @@ connect.onclick = async () => {
       link = undefined;
       status(sending ? 'Sign disconnected during transfer. Reconnect before sending again.' : 'Disconnected', sending);
       updateControls();
-    }, () => {
+    }, device => {
+      lastSign = device;
+      setupController = controller;
       clearTimeout(scanTimeout);
-    }, stage => status(`${stage}…`));
-    status(`Connected to ${link.device.name || 'your sign'}`);
+      updateControls();
+    }, stage => status(stage + '…'), previous, controller.signal);
+    status('Connected to sign');
     debug(`Panel service opened. Write with response: ${link.writer.properties.write}. Write without response: ${link.writer.properties.writeWithoutResponse}.`);
   } catch (error) {
+    if (controller.signal.aborted) return status('Connection cancelled');
     debug(`Bluetooth request failed (${error.cause?.name || error.name}): ${error.cause?.message || error.message}`, 'error');
     if (pickerOutcome === 'cancelled') status('Connection cancelled');
     else if (pickerOutcome === 'timeout') {
@@ -346,6 +361,7 @@ connect.onclick = async () => {
     clearTimeout(scanTimeout);
     clearTimeout(scanHint);
     if (picker.open) picker.close();
+    setupController = undefined;
     connecting = false;
     updateControls();
   }
@@ -363,7 +379,6 @@ send.onclick = async () => {
   const destination = link;
   let finishTransfer = () => {};
   let uploadFailed = false;
-  const fastUpload = byId('delivery').value === 'upload' && transportControl.value === 'fast';
 
   try {
     if (byId('delivery').value === 'live') {
@@ -427,7 +442,7 @@ send.onclick = async () => {
         preparedUpload = { frames: source.frames, compatibility, payload };
       }
       const { bytes, animated, duration } = preparedUpload.payload;
-      const transport = fastUpload ? 'fast' : 'compatible';
+      const transport = transportControl.value;
       const timing = animated ? ` · ${source.frames.length} frames · ${averageRate(source.frames.length, duration)} fps encoded` : '';
       debug(`Sending ${animated ? 'GIF with shared palette' : 'PNG'} · 64 × 16 · ${bytes.length} bytes${timing} · up to ${uploadChunkSizes[transport]} bytes per write.`);
       await uploadMedia(destination, bytes, animated, {
@@ -452,7 +467,7 @@ send.onclick = async () => {
   } catch (error) {
     uploadFailed = true;
     const message = error.message || 'Bluetooth transfer failed.';
-    if (fastUpload && destination.failed) {
+    if (byId('delivery').value === 'upload' && transportControl.value !== 'compatible' && destination.failed) {
       transportControl.value = 'compatible';
       transportControl.onchange();
       status(`${message} Switched to Compatible upload speed. Reconnect and send again.`, true);
