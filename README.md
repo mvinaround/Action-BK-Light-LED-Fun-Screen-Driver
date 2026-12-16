@@ -14,6 +14,12 @@ Try **Scrolling text** or **Presets**, or open a local image or GIF under **Imag
 
 **Upload for standalone playback** encodes the composition as a looping GIF or a PNG. It waits for the sign’s transfer confirmation. This mode requires iPixel-compatible upload support in the sign’s firmware. If the sign fails to confirm, reconnect and select **Stream live from this app**. Live streaming uses full RGB frames at about 4 FPS when the link can keep up and requires the app to stay open. The editor previews at the animation’s authored speed.
 
+## Live dashboard
+
+Choose **Live dashboard** to preview the computer's local 24-hour clock, orange Nixie digits, weather, fuel or a public JSON value. Rotate cycles through both clocks and configured feeds. Apply changes, connect the sign and choose **Start dashboard**. Keep the app running and computer awake. After a disconnect, reconnect and restart the stream.
+
+Weather uses the first matching town from [Open-Meteo](https://open-meteo.com/) every 15 minutes. Verify the resolved location in the feed status. Use the [TechSane feed maker](https://techsane.co.uk/fuel/feed-maker.php) to create a cheapest-price URL for your area and fuel. Prices refresh every five minutes in pence per litre. OLD marks prices over 24 hours old. For custom data enter a public HTTPS endpoint allowing cross-origin requests and a field path such as stats.visitors. JSON refreshes every minute. Only the custom URL is excluded from saved dashboard settings. Failed feeds display NO DATA and retry after one minute.
+
 ## Bluetooth troubleshooting
 
 On Windows, complete the app's **Pair with your sign** dialog if it appears. The app handles pairing confirmation, matching codes, and PIN entry; use the PIN supplied with the sign rather than guessing one. Connection setup allows up to 60 seconds for pairing and service discovery, with up to three attempts after transient GATT network errors. Cancelled or timed-out pairing prompts are cleared before another attempt. macOS continues to use its system pairing prompts.

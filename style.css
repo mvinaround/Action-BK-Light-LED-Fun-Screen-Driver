@@ -143,3 +143,9 @@ dialog li button { width:100%; text-align:left; margin-bottom:5px; }
 }
 .background-color legend { padding: 0 5px; }
 .background-color button { margin-top: 8px; }
+
+#dashboard input {width:100%;margin-bottom:8px}
+#dashboard label {display:block;margin-top:12px}
+#dashboard h2 {margin:0}
+#dashboard small,#feed-state {display:block;white-space:pre-line;overflow-wrap:anywhere;color:var(--muted)}
+#apply-feed {margin-top:14px;width:100%}

@@ -1,12 +1,12 @@
 {
   "name": "pixel-sign-studio",
   "productName": "Pixel Sign Studio",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Animation editor and Bluetooth uploader for the 64 × 16 B.K. Light LED Fun Screen",
   "main": "main.cjs",
   "private": true,
   "scripts": {
-    "test": "node --test bluetooth-pairing.test.cjs bluetooth.test.mjs",
+    "test": "node --test bluetooth-pairing.test.cjs bluetooth.test.mjs dashboard.test.mjs",
     "start": "electron .",
     "build": "vite build",
     "preview": "vite --host 127.0.0.1"

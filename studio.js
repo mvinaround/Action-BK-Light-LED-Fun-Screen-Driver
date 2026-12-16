@@ -1,3 +1,4 @@
+import { dashboard } from './dashboard.js';
 import { createColorControls, renderColors } from './color-rendering.js';
 import './style.css';
 import { WIDTH, HEIGHT, encodeMedia } from './media.js';
@@ -32,6 +33,7 @@ const averageRate = (count, duration) => (count * 1000 / duration).toFixed(1);
 const colorControls = createColorControls(() => {
   if (animation) applyAnimation(animation.source, false);
 });
+const board = dashboard(updateControls);
 const sceneEditor = createSceneEditor(
   refresh,
   () => {
@@ -111,6 +113,15 @@ function updateControls() {
   play.disabled = Boolean(shaderScrubPreview) || !animation || animation.frames.length < 2;
   send.textContent = streaming ? '■  Stop streaming' : sending ? 'Sending…' : '↑  Send to sign';
   send.disabled = !link || sending || (!streaming && Boolean(shaderScrubPreview)) || (!streaming && !animation);
+  byId('switch-mode').disabled = sending || streaming || exporting;
+  play.hidden = board.active;
+  if (board.active) {
+    byId('export').hidden = true;
+    send.disabled = !link || sending;
+    send.textContent = streaming ? 'Stop dashboard' : 'Start dashboard';
+    byId('output-info').textContent = streaming ? 'Live on sign · keep this app open' : 'Live preview · connect and start to send';
+    return;
+  }
   const live = byId('delivery').value === 'live';
   byId('delivery').disabled = sending || streaming;
   byId('upload-timing').disabled = byId('upload-transport').disabled = sending;
@@ -166,7 +177,7 @@ function frameAt(source, elapsed) {
 
 let lastFrame;
 function repaint(time) {
-  const rgba = shaderScrubPreview ?? (animation && (playing ? frameAt(animation, Math.max(0, time - start)) : animation.thumbnail));
+  const rgba = board.active ? board.frame() : shaderScrubPreview ?? (animation && (playing ? frameAt(animation, Math.max(0, time - start)) : animation.thumbnail));
   if (lastFrame !== rgba) {
     lastFrame = rgba;
     draw(rgba);
@@ -374,16 +385,16 @@ send.onclick = async () => {
     updateControls();
     return;
   }
-  if (!link || !animation || sending) return;
+  if (!link || (!board.active && !animation) || sending) return;
   const source = animation;
   const destination = link;
   let finishTransfer = () => {};
   let uploadFailed = false;
 
   try {
-    if (byId('delivery').value === 'live') {
+    if (board.active || byId('delivery').value === 'live') {
       byId('upload-progress').hidden = true;
-      streaming = source.frames.length > 1;
+      streaming = board.active || source.frames.length > 1;
       sending = !streaming;
       const began = performance.now();
       const updateTransfer = beginTransfer('Frames sent', 'Average');
@@ -394,18 +405,24 @@ send.onclick = async () => {
         immediate
       );
       finishTransfer = () => showFrames(true);
-      const cadence = 1000 / liveRate();
+      const cadence = board.active ? 250 : 1000 / liveRate();
+      let previous, lastSent = 0;
       debug(`Live stream rate limit: ${(1000 / cadence).toFixed(0)} fps.`);
       status(streaming ? `Streaming live at up to ${(1000 / cadence).toFixed(0)} fps. Keep the app open.` : 'Sending image…');
       updateControls();
       do {
         const beganFrame = performance.now();
-        await sendLiveFrame(destination, frameAt(source, beganFrame - began));
-        framesSent++;
+        const rgba = board.active ? board.frame() : frameAt(source, beganFrame - began);
+        if (!board.active || !previous || rgba.some((v,i) => v !== previous[i]) || beganFrame - lastSent >= 5000) {
+          await sendLiveFrame(destination, rgba);
+          previous = rgba;
+          lastSent = beganFrame;
+          framesSent++;
+        }
         showFrames();
         if (streaming) await new Promise(resolve => setTimeout(resolve, Math.max(0, cadence - (performance.now() - beganFrame))));
       } while (streaming && link === destination);
-      if (link === destination) status(source.frames.length > 1 ? 'Live stream stopped' : 'Image sent');
+      if (link === destination) status(board.active || source.frames.length > 1 ? 'Live stream stopped' : 'Image sent');
     } else {
       sending = true;
       updateControls();
@@ -467,7 +484,7 @@ send.onclick = async () => {
   } catch (error) {
     uploadFailed = true;
     const message = error.message || 'Bluetooth transfer failed.';
-    if (byId('delivery').value === 'upload' && transportControl.value !== 'compatible' && destination.failed) {
+    if (!board.active && byId('delivery').value === 'upload' && transportControl.value !== 'compatible' && destination.failed) {
       transportControl.value = 'compatible';
       transportControl.onchange();
       status(`${message} Switched to Compatible upload speed. Reconnect and send again.`, true);

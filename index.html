@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'">
   <title>Pixel Sign Studio</title>
 </head>
 <body>
@@ -11,7 +11,7 @@
   <main>
     <div class="studio-heading">
       <h1>Composition studio</h1>
-      <div class="connect-row"><button id="show-debug">Debug console</button><button id="reconnect" hidden>Reconnect</button><button id="connect" class="outline">Connect sign</button></div>
+      <div class="connect-row"><button id="switch-mode">Live dashboard</button><button id="show-debug">Debug console</button><button id="reconnect" hidden>Reconnect</button><button id="connect" class="outline">Connect sign</button></div>
     </div>
     <div class="workspace">
       <section aria-label="LED preview and playback">
@@ -70,6 +70,21 @@
         </details>
       </section>
       <aside aria-label="Composition layers and background">
+        <div id="dashboard" hidden>
+          <h2>Live display</h2>
+          <label for="face">Show</label>
+          <select id="face"><option value="clock">Digital clock</option><option value="nixie">Nixie clock</option><option value="weather">Weather</option><option value="fuel">Fuel prices</option><option value="data">JSON data</option><option value="rotate">Rotate clocks and configured feeds</option></select>
+          <div class="field-pair"><div><label for="seconds">Rotation interval</label><select id="seconds"><option value="5">5 seconds</option><option value="10" selected>10 seconds</option><option value="30">30 seconds</option></select></div>
+          <div><label for="ink">Accent colour</label><input type="color" id="ink" value="#52efd0"></div></div>
+          <label for="town">Weather · Open-Meteo</label><input type="text" id="town" placeholder="Town or city">
+          <label for="fuel-url">TechSane fuel feed</label><input type="url" id="fuel-url" placeholder="Paste your cheapest.php URL">
+          <button type="button" id="open-maker">Open TechSane feed maker ↗</button><small>Choose an area and fuel, then paste the generated URL above. Prices in p/litre. OLD means over 24 hours.</small>
+          <label for="json-url">Public JSON feed · this session only</label><input type="url" id="json-url" placeholder="https://…">
+          <div class="field-pair"><div><label for="json-key">Field path</label><input type="text" id="json-key" placeholder="stats.count"></div><div><label for="json-label">Display label</label><input type="text" id="json-label" placeholder="Visitors" maxlength="32"></div></div>
+          <button class="primary" id="apply-feed">Apply &amp; refresh</button>
+          <p id="feed-state" role="status"></p>
+          <small>Keep the app open and computer awake. Weather refreshes every 15 minutes, fuel every 5 minutes and JSON every minute. Public feeds must allow cross-origin requests.</small>
+        </div>
         <div id="compose-panel">
           <div class="field-pair scene-start">
             <div><label for="scene-template">Starting design</label><select id="scene-template"><option value="night">Night drive</option><option value="signal">On air</option><option value="orbit">Deep space</option><option value="echo">Chromatic echo</option><option value="duet">Day &amp; night</option><option value="blank">Blank canvas</option></select></div>

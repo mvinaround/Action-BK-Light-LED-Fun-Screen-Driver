@@ -33,3 +33,19 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+
+ipcMain.handle('dashboard-fuel', async (event, input) => {
+  if (event.senderFrame !== event.sender.mainFrame) return {error:'Invalid request'};
+  try {
+    const url = new URL(input);
+    if (url.origin !== 'https://techsane.co.uk' || url.pathname !== '/fuel/cheapest.php' ||
+        !['fuel','north','south','east','west'].every(k => url.searchParams.get(k))) {
+      return {error:'Use the generated cheapest.php URL'};
+    }
+    const res = await fetch(url, {redirect:'error',signal:AbortSignal.timeout(9000)});
+    if (!res.ok) return {error:res.status === 404 ? 'No stations in this area' : 'Fuel HTTP '+res.status};
+    return await res.json();
+  } catch { return {error:'Check the TechSane feed URL and connection'}; }
+});
+
+ipcMain.on('open-fuel-maker', () => require('electron').shell.openExternal('https://techsane.co.uk/fuel/feed-maker.php'));
