@@ -60,6 +60,12 @@
         <label for="delivery">Send mode</label>
         <select id="delivery"><option value="upload">Upload for standalone playback</option><option value="live">Stream live from this app</option></select>
         <div id="upload-timing-field">
+          <label class="inline-check"><input id="save-slot" type="checkbox"> Save upload to a device slot (experimental)</label>
+          <div class="field-pair">
+            <div><label for="slot-number">Device slot</label><input id="slot-number" type="number" min="1" max="255" step="1" value="1"></div>
+            <button id="play-slot" type="button">Play slot</button>
+          </div>
+          <small>Saving may replace a stored program. Play slot requests playback without uploading. Supported slots vary by sign.</small>
           <label for="upload-timing">Upload timing</label>
           <select id="upload-timing"><option value="match">Match preview frame rate</option><option value="compatibility">Compatibility (up to 10 fps)</option></select>
           <label for="upload-transport">Bluetooth upload speed</label>

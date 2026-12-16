@@ -6,7 +6,7 @@ import { WIDTH, HEIGHT, encodeMedia } from './media.js';
 import { createSceneEditor } from './scene-editor.js';
 import { debug, downloadFile } from './debug.js';
 import { durationOf, gifFrameDelays } from './timeline.js';
-import { connectSign, rankDiscoveredDevices, sendLiveFrame, uploadMedia, uploadChunkSizes } from './bluetooth.js';
+import { connectSign, rankDiscoveredDevices, sendLiveFrame, playSlot, uploadMedia, uploadChunkSizes } from './bluetooth.js';
 
 const byId = id => document.getElementById(id);
 const preview = byId('preview').getContext('2d');
@@ -114,6 +114,8 @@ function updateControls() {
   play.disabled = Boolean(shaderScrubPreview) || !animation || animation.frames.length < 2;
   send.textContent = streaming ? '■  Stop streaming' : sending ? 'Sending…' : '↑  Send to sign';
   send.disabled = !link || sending || (!streaming && Boolean(shaderScrubPreview)) || (!streaming && !animation);
+  byId('play-slot').disabled = !link || sending || streaming;
+  byId('save-slot').disabled = byId('slot-number').disabled = sending || streaming;
   byId('switch-mode').disabled = sending || streaming || exporting;
   play.hidden = board.active;
   if (board.active) {
@@ -379,6 +381,34 @@ async function startConnection(previous) {
   }
 };
 
+function selectedSlot() {
+  const input = byId('slot-number');
+  if (!input.value || !input.reportValidity()) {
+    status('Enter a whole slot number from 1 to 255.', true);
+    return null;
+  }
+  return input.valueAsNumber;
+}
+
+byId('play-slot').onclick = async () => {
+  if (!link || streaming || sending) return;
+  const slot = selectedSlot();
+  if (!slot) return;
+  sending = true;
+  byId('upload-progress').hidden = byId('transfer-data').hidden = true;
+  updateControls();
+  status('Requesting slot ' + slot + '…');
+  try {
+    await playSlot(link, slot);
+    status('Playback request acknowledged for slot ' + slot + '. Check the sign.');
+  } catch (error) {
+    status(error.message, true);
+  } finally {
+    sending = false;
+    updateControls();
+  }
+};
+
 send.onclick = async () => {
   if (streaming) {
     streaming = false;
@@ -387,6 +417,9 @@ send.onclick = async () => {
     return;
   }
   if (!link || (!board.active && !animation) || sending) return;
+  const save = !board.active && byId('delivery').value === 'upload' && byId('save-slot').checked;
+  const slot = save ? selectedSlot() : 0;
+  if (save && (!slot || !window.confirm('Save to device slot ' + slot + '? This may overwrite its stored program.'))) return;
   const source = animation;
   const destination = link;
   let finishTransfer = () => {};
@@ -461,7 +494,7 @@ send.onclick = async () => {
       const timing = animated ? ` · ${source.frames.length} frames · ${averageRate(source.frames.length, duration)} fps encoded` : '';
       debug(`Sending ${animated ? 'GIF with shared palette' : 'PNG'} · 64 × 16 · ${bytes.length} bytes${timing} · up to ${uploadChunkSizes[transport]} bytes per write.`);
       await uploadMedia(destination, bytes, animated, {
-        transport,
+        transport, slot,
         progress(done, count) {
           confirmed = done;
           windows = count;
@@ -477,7 +510,7 @@ send.onclick = async () => {
         }
       });
       uploadConfirmed = true;
-      status(`Upload confirmed by the sign${timing}${animated && duration > source.duration + 10 ? ' · slowed for the panel' : ''}`);
+      status(`Upload confirmed by the sign${slot ? ' · slot ' + slot + ' requested' : ''}${timing}${animated && duration > source.duration + 10 ? ' · slowed for the panel' : ''}`);
     }
   } catch (error) {
     uploadFailed = true;

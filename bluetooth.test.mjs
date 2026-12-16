@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('./bluetooth.js', import.meta.url), 'utf8');
-const { connectSign, uploadMedia, sendLiveFrame } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const { makeUploadWindows, playSlot, connectSign, uploadMedia, sendLiveFrame } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
 function panel({ failWrite, noAcknowledgments = false, noFinalAcknowledgment = false, response = true } = {}) {
   const device = new EventTarget();
@@ -27,7 +27,7 @@ function panel({ failWrite, noAcknowledgments = false, noFinalAcknowledgment = f
     buffer.push(...bytes);
     const size = buffer[0] | (buffer[1] << 8);
     if (buffer.length < size) return;
-    const final = buffer[4] === 2 || buffer.length - 15 === new DataView(Uint8Array.from(buffer).buffer).getUint32(5, true);
+    const final = size !== 7 && (buffer[4] === 2 || buffer.length - 15 === new DataView(Uint8Array.from(buffer).buffer).getUint32(5, true));
     buffer = [];
     if (!noAcknowledgments) {
       const event = new Event('characteristicvaluechanged');
@@ -215,4 +215,27 @@ test('confirmation survives a failed unsubscribe and the broken link closes', as
   link.notification.stopNotifications = async () => { throw new Error('cleanup failed'); };
   await uploadMedia(link, new Uint8Array(30), false, { progress() {} });
   assert.equal(link.device.gatt.connected, false);
+});
+
+test('slot byte is present in every PNG and GIF window without changing CRC or payload', () => {
+  for (const animated of [false, true]) {
+    const bytes = new Uint8Array(25000).fill(89);
+    const defaults = makeUploadWindows(bytes, animated);
+    const saved = makeUploadWindows(bytes, animated, 9);
+    assert.equal(saved.length, 3);
+    saved.forEach((packet,i) => {
+      assert.equal(packet[14],9);
+      assert.equal(defaults[i][14],0);
+      packet[14]=0;
+      assert.deepEqual(packet,defaults[i]);
+    });
+  }
+  for (const slot of [-1,256,1.5,NaN]) assert.throws(()=>makeUploadWindows(new Uint8Array(1),false,slot));
+});
+
+test('recall sends one command and accepts a per-command acknowledgment', async () => {
+  const link=panel({noFinalAcknowledgment:true});
+  await assert.rejects(playSlot(link,0));
+  await playSlot(link,4);
+  assert.deepEqual(link.writes,[Uint8Array.of(7,0,8,128,1,0,4)]);
 });

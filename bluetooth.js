@@ -43,7 +43,12 @@ export function rankDiscoveredDevices(devices) {
   }).sort((a, b) => b.priority - a.priority);
 }
 
-export function makeUploadWindows(bytes, animated) {
+function checkSlot(slot, minimum) {
+  if (!Number.isInteger(slot) || slot < minimum || slot > 255) throw new RangeError('Invalid device slot.');
+}
+
+export function makeUploadWindows(bytes, animated, slot = 0) {
+  checkSlot(slot, 0);
   let crc = -1;
   for (const byte of bytes) {
     crc ^= byte;
@@ -60,6 +65,7 @@ export function makeUploadWindows(bytes, animated) {
     header.setUint32(5, bytes.length, true);
     header.setUint32(9, ~crc, true);
     packet[13] = animated ? 2 : 0;
+    packet[14] = slot;
     packet.set(data, 15);
     windows.push(packet);
   }
@@ -174,8 +180,18 @@ export async function sendLiveFrame(link, rgba) {
 }
 
 export async function uploadMedia(link, bytes, animated, {
-  progress, trace = () => {}, onWrite = () => {}, transport = 'compatible'
+  progress, trace = () => {}, onWrite = () => {}, transport = 'compatible', slot = 0
 }) {
+  return sendWindows(link, makeUploadWindows(bytes, animated, slot), {progress, trace, onWrite, transport}, true);
+}
+
+export async function playSlot(link, slot) {
+  checkSlot(slot, 1);
+  const command = Uint8Array.of(7, 0, 8, 128, 1, 0, slot);
+  return sendWindows(link, [command], { transport: 'compatible' }, false);
+}
+
+async function sendWindows(link, windows, {progress = () => {}, trace = () => {}, onWrite = () => {}, transport}, requireFinal) {
   const chunkSize = uploadChunkSizes[transport];
   let notification;
   let acknowledged = false;
@@ -192,7 +208,7 @@ export async function uploadMedia(link, bytes, animated, {
     const deadline = performance.now() + 7000;
     while (!check()) {
       if (!link.device.gatt.connected) throw new Error('The sign disconnected.');
-      if (performance.now() > deadline) throw new Error('The sign did not confirm the upload. Reconnect and try live streaming if it persists.');
+      if (performance.now() > deadline) throw new Error(requireFinal ? 'The sign did not confirm the upload. Reconnect and try live streaming if it persists.' : 'No playback acknowledgment. Check the sign before retrying.');
       await sleep(30);
     }
   }
@@ -202,7 +218,7 @@ export async function uploadMedia(link, bytes, animated, {
     notification = await gattOperation(link, 'Find upload notification characteristic', () => link.service.getCharacteristic(notifyId));
     notification.addEventListener('characteristicvaluechanged', receive);
     await gattOperation(link, 'Enable upload notifications', () => notification.startNotifications());
-    const windows = makeUploadWindows(bytes, animated);
+
     const total = windows.reduce((sum, packet) => sum + packet.length, 0);
     let written = 0;
     progress(0, windows.length);
@@ -222,7 +238,7 @@ export async function uploadMedia(link, bytes, animated, {
       await waitFor(() => acknowledged);
       progress(index + 1, windows.length);
     }
-    await waitFor(() => completed);
+    if (requireFinal) await waitFor(() => completed);
     // The panel has committed the upload even if unsubscribe fails.
     try {
       await gattOperation(link, 'Disable upload notifications', () => notification.stopNotifications());
