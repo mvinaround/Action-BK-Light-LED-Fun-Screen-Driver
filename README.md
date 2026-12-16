@@ -12,7 +12,7 @@ Power the sign by USB, turn on Bluetooth on the computer, and close the phone ap
 
 Try **Scrolling text** or **Presets**, or open a local image or GIF under **Image / GIF**. Use **Play** to preview and **Send to sign** to transfer.
 
-**Upload for standalone playback** encodes the composition as a looping GIF or a PNG. It waits for the sign’s transfer confirmation. This mode requires iPixel-compatible upload support in the sign’s firmware. If the sign fails to confirm, reconnect and select **Stream live from this app**. Live streaming uses full RGB frames at about 4 FPS when the link can keep up and requires the app to stay open. The editor previews at the animation’s authored speed.
+**Upload for standalone playback** encodes the composition as a looping GIF or a PNG. It waits for the sign’s transfer confirmation. This mode requires iPixel-compatible upload support in the sign’s firmware. If the sign fails to confirm, reconnect and select **Stream live from this app**. Live mode continuously repeats even still images and unchanged dashboard readings until stopped. The Debug console records long gaps between frames. Live streaming uses full RGB frames at about 4 FPS when the link can keep up and requires the app to stay open. The editor previews at the animation’s authored speed.
 
 ## Live dashboard
 

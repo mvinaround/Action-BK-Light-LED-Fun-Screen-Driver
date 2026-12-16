@@ -1,3 +1,4 @@
+import { streamFrames } from './live-stream.mjs';
 import { dashboard } from './dashboard.js';
 import { createColorControls, renderColors } from './color-rendering.js';
 import './style.css';
@@ -394,8 +395,7 @@ send.onclick = async () => {
   try {
     if (board.active || byId('delivery').value === 'live') {
       byId('upload-progress').hidden = true;
-      streaming = board.active || source.frames.length > 1;
-      sending = !streaming;
+      streaming = true;
       const began = performance.now();
       const updateTransfer = beginTransfer('Frames sent', 'Average');
       let framesSent = 0;
@@ -406,23 +406,21 @@ send.onclick = async () => {
       );
       finishTransfer = () => showFrames(true);
       const cadence = board.active ? 250 : 1000 / liveRate();
-      let previous, lastSent = 0;
       debug(`Live stream rate limit: ${(1000 / cadence).toFixed(0)} fps.`);
-      status(streaming ? `Streaming live at up to ${(1000 / cadence).toFixed(0)} fps. Keep the app open.` : 'Sending image…');
+      status('Streaming live at up to ' + (1000 / cadence).toFixed(0) + ' fps. Keep the app open.');
       updateControls();
-      do {
-        const beganFrame = performance.now();
-        const rgba = board.active ? board.frame() : frameAt(source, beganFrame - began);
-        if (!board.active || !previous || rgba.some((v,i) => v !== previous[i]) || beganFrame - lastSent >= 5000) {
+      await streamFrames({
+        cadence,
+        active: () => streaming && link === destination,
+        gap: ms => debug('Live frame gap: ' + ms + ' ms.'),
+        async write(time) {
+          const rgba = board.active ? board.frame() : frameAt(source, time - began);
           await sendLiveFrame(destination, rgba);
-          previous = rgba;
-          lastSent = beganFrame;
           framesSent++;
+          showFrames();
         }
-        showFrames();
-        if (streaming) await new Promise(resolve => setTimeout(resolve, Math.max(0, cadence - (performance.now() - beganFrame))));
-      } while (streaming && link === destination);
-      if (link === destination) status(board.active || source.frames.length > 1 ? 'Live stream stopped' : 'Image sent');
+      });
+      if (link === destination) status('Live stream stopped');
     } else {
       sending = true;
       updateControls();
