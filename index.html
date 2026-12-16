@@ -72,7 +72,7 @@
       <aside aria-label="Composition layers and background">
         <div id="compose-panel">
           <div class="field-pair scene-start">
-            <div><label for="scene-template">Starting design</label><select id="scene-template"><option value="night">Night drive</option><option value="signal">On air</option><option value="orbit">Deep space</option><option value="blank">Blank canvas</option></select></div>
+            <div><label for="scene-template">Starting design</label><select id="scene-template"><option value="night">Night drive</option><option value="signal">On air</option><option value="orbit">Deep space</option><option value="echo">Chromatic echo</option><option value="duet">Day &amp; night</option><option value="blank">Blank canvas</option></select></div>
             <button id="apply-template" type="button">Load design</button>
           </div>
           <details class="saved-presets">
@@ -153,6 +153,7 @@
                 <button id="remove-layer" type="button" aria-label="Remove layer">×</button>
               </div>
               <div id="layer-fields">
+                <button type="button" id="duplicate-layer">Duplicate layer</button>
                 <div id="layer-text-fields">
                   <label for="layer-text">Text</label><input id="layer-text" maxlength="60">
                   <div class="field-pair">
@@ -208,8 +209,14 @@
                   <div><label for="layer-x">X position</label><input id="layer-x" type="number" min="-64" max="128"></div>
                   <div><label for="layer-y">Y position</label><input id="layer-y" type="number" min="-32" max="48"></div>
                   <div id="layer-size-field"><label for="layer-size">Size (px)</label><input id="layer-size" type="number" min="3" max="16"></div>
-                  <div><label for="layer-motion">Motion</label><select id="layer-motion"><option>Still</option><option>Drift</option><option>Bounce</option><option>Pulse</option><option>Slide</option><option>Scroll left</option><option>Scroll right</option><option>Blink</option><option>Pop</option><option>Reveal</option></select></div>
+                  <div><label for="layer-motion">Motion</label><select id="layer-motion"><option>Still</option><option>Drift</option><option>Bounce</option><option>Pulse</option><option>Slide</option><option>Scroll left</option><option>Scroll right</option><option>Blink</option><option>Pop</option><option>Reveal</option><option>Orbit</option><option>Figure eight</option><option>Flutter</option><option>Breathe</option></select></div>
                 </div>
+                <div class="field-pair">
+                  <div><label for="layer-cycles">Cycles per loop</label><select id="layer-cycles"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></div>
+                  <div><label for="layer-offset">Motion offset (%)</label><input type="number" id="layer-offset" min="0" max="100" step="1"></div>
+                </div>
+                <label for="layer-blend">Blend with layers below</label>
+                <select id="layer-blend"><option value="source-over">Normal</option><option value="screen">Screen</option><option value="lighter">Add light</option><option value="multiply">Multiply</option><option value="difference">Difference</option></select>
                 <label for="layer-opacity">Opacity</label><input id="layer-opacity" type="range" min="0" max="100">
                 <label class="inline-check"><input id="layer-visible" type="checkbox"> Visible</label>
               </div>

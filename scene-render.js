@@ -141,11 +141,13 @@ function drawBackground(ctx, background, images, t, shaderFrame, framing) {
 }
 
 export const textKinds = ['text', 'scroll', 'text3d'];
-export const layerMotions = ['Still', 'Drift', 'Bounce', 'Pulse', 'Slide', 'Scroll left', 'Scroll right', 'Blink', 'Pop', 'Reveal'];
+export const blends = ['source-over', 'screen', 'lighter', 'multiply', 'difference'];
+export const layerMotions = ['Still', 'Drift', 'Bounce', 'Pulse', 'Slide', 'Scroll left', 'Scroll right', 'Blink', 'Pop', 'Reveal', 'Orbit', 'Figure eight', 'Flutter', 'Breathe'];
 export const textRotations = ['Still', 'Spin', 'Tilt', 'Tumble', 'Rock', 'Flip', 'Corkscrew'];
 
 function drawLayer(ctx, layer, images, time, elapsed, crisp, prepared) {
   if (!layer.visible) return;
+  time = (time * (layer.cycles ?? 1) + (layer.offset ?? 0) / 100) % 1;
   const phase = time * TAU;
   const wave = Math.sin(phase);
   let x = layer.x;
@@ -153,6 +155,10 @@ function drawLayer(ctx, layer, images, time, elapsed, crisp, prepared) {
   let opacity = layer.opacity / 100;
   let pop = 1;
   switch (layer.motion) {
+    case 'Orbit': x += 6 * Math.cos(phase); y += 3 * wave; break;
+    case 'Figure eight': x += 8 * wave; y += 3 * Math.sin(2 * phase); break;
+    case 'Flutter': y += 2 * wave; pop = .9 + .1 * Math.cos(2 * phase); break;
+    case 'Breathe': pop = .92 + .08 * wave; opacity *= .75 + .25 * wave; break;
     case 'Drift': x += Math.round(5 * wave); break;
     case 'Bounce': y += Math.round(wave * 2); break;
     case 'Slide': x += 16 * wave; break;
@@ -163,6 +169,7 @@ function drawLayer(ctx, layer, images, time, elapsed, crisp, prepared) {
     case 'Pop': pop = .85 + .25 * wave; break;
   }
   ctx.save();
+  ctx.globalCompositeOperation = layer.blend ?? 'source-over';
   ctx.globalAlpha = opacity;
   if (layer.motion === 'Reveal') {
     ctx.beginPath();

@@ -4,7 +4,7 @@ import { attachMediaTools, mediaKinds, mediaDefaults } from './layer-media.js';
 import { createPresetLibrary } from './scene-presets.js';
 import { shaderGroups } from './shader-library.js';
 import { shaders, validateShader } from './shader-background.js';
-import { effects, renderScene, classicBackgrounds, textKinds, layerMotions, textRotations } from './scene-render.js';
+import { blends, effects, renderScene, classicBackgrounds, textKinds, layerMotions, textRotations } from './scene-render.js';
 
 const byId = id => document.getElementById(id);
 const storageKey = 'pixel-sign-scene-v1';
@@ -14,7 +14,7 @@ const images = new Map();
 function textLayer(text = 'TEXT', overrides = {}) {
   return {
     kind: 'text', text, tracking: 0, slant: 'normal', depth: 4, rotation: 'Spin', 'scale-x': 100, 'scale-y': 100, x: 32, y: 8, size: 12, opacity: 100, visible: true,
-    motion: 'Still', font: 'monospace', weight: 'bold', fill: 'Solid',
+    cycles: 1, offset: 0, blend: 'source-over', motion: 'Still', font: 'monospace', weight: 'bold', fill: 'Solid',
     direction: 'horizontal', a: '#f5ffff', b: '#52e7ef', outline: true, ...overrides
   };
 }
@@ -22,7 +22,17 @@ function textLayer(text = 'TEXT', overrides = {}) {
 function design(name) {
   const background = { style: 'Solid', a: '#000000', b: '#453e88', direction: 'diagonal', strength: 100, image: '' };
   const scene = { version: 1, duration: 4, antialias: 'smooth', background, layers: [] };
-  if (name === 'night') {
+  if (name === 'echo') {
+    background.a = '#090722';
+    ['#ff155b', '#00cffc', '#fff4cf'].forEach((a, i) => {
+      scene.layers.push(textLayer('ECHO', { a, outline: false, size: 11, motion: 'Figure eight',
+        offset: i * 7, blend: 'screen', opacity: i === 2 ? 100 : 75 }));
+    });
+  } else if (name === 'duet') {
+    Object.assign(background, { style: 'Gradient', a: '#401046', b: '#042336' });
+    scene.layers.push(textLayer('DAY', { x: 16, size: 11, motion: 'Flutter', cycles: 2, a: '#ffbd44' }),
+      textLayer('NITE', { x: 48, size: 11, motion: 'Flutter', cycles: 2, offset: 50, a: '#6dfaff' }));
+  } else if (name === 'night') {
     Object.assign(background, { style: 'Sunset drive', a: '#ff782f', b: '#9e24b7', strength: 74 });
     scene.layers.push(textLayer('NIGHT DRIVE', { size: 10, fill: 'Gradient', a: '#fff8d5', b: '#4afff2' }));
   } else if (name === 'signal') {
@@ -81,6 +91,9 @@ function validatePreset({ scene: source, output }) {
     const position = {
       x: number(layer.x, -64, 128, 32), y: number(layer.y, -32, 48, 8), size: number(layer.size, 3, 16, 12),
       opacity: number(layer.opacity, 0, 100, 100), visible: layer.visible !== false,
+      cycles: Math.round(number(layer.cycles, 1, 8, 1)),
+      offset: number(layer.offset, 0, 100, 0),
+      blend: oneOf(layer.blend, blends, 'source-over'),
       motion: oneOf(layer.motion, layerMotions, 'Still')
     };
     if (layer.kind === 'logo') return { kind: 'logo', ...position, name: text(layer.name, 100), image: presetImage(layer.image) };
@@ -264,7 +277,7 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
   }
 
   const layerFields = ['text', 'font', 'weight', 'scale-x', 'scale-y', 'fill', 'a', 'b', 'direction', 'outline',
-    'x', 'y', 'size', 'motion', 'opacity', 'visible', 'tracking', 'slant', 'depth', 'rotation', ...Object.keys(mediaDefaults)];
+    'x', 'y', 'size', 'motion', 'cycles', 'offset', 'blend', 'opacity', 'visible', 'tracking', 'slant', 'depth', 'rotation', ...Object.keys(mediaDefaults)];
   const control = (prefix, id) => byId(`${prefix}-${id}`);
   const setField = (field, value) => {
     if (value === undefined) return;
@@ -292,6 +305,7 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
     byId('layer-direction').hidden = selected?.fill !== 'Gradient';
     byId('layer-direction').labels[0].hidden = selected?.fill !== 'Gradient';
     const index = scene.layers.indexOf(selected);
+    byId('duplicate-layer').disabled = !selected || scene.layers.length >= MAX_LAYERS;
     byId('layer-up').disabled = index < 0 || index === scene.layers.length - 1;
     byId('layer-down').disabled = index <= 0;
     byId('remove-layer').disabled = index < 0;
@@ -323,7 +337,7 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
       const update = event => {
         const object = target();
         if (!object) return;
-        let value = input.value;
+        let value = key === 'cycles' ? Number(input.value) : input.value;
         if (input.type === 'number' || input.type === 'range') {
           const numeric = input.valueAsNumber;
           if (event.type === 'input' && (!Number.isFinite(numeric) || numeric < +input.min || numeric > +input.max)) return;
@@ -394,6 +408,10 @@ export function createSceneEditor(onChange, onShaderScrub, outputControls) {
     sync();
     changed();
   }
+
+  byId('duplicate-layer').onclick = () => {
+    if (selected) add(structuredClone(selected));
+  };
 
   byId('add-layer').onclick = () => {
     const kind = byId('layer-kind').value;
