@@ -324,7 +324,7 @@ connect.onclick = async () => {
     link = await connectSign(() => {
       streaming = false;
       link = undefined;
-      status('Disconnected');
+      status(sending ? 'Sign disconnected during transfer. Reconnect before sending again.' : 'Disconnected', sending);
       updateControls();
     }, () => {
       clearTimeout(scanTimeout);
@@ -452,9 +452,11 @@ send.onclick = async () => {
   } catch (error) {
     uploadFailed = true;
     const message = error.message || 'Bluetooth transfer failed.';
-    status(fastUpload && link === destination
-      ? `${message} For another attempt, reconnect and select Compatible upload speed.`
-      : message, true);
+    if (fastUpload && destination.failed) {
+      transportControl.value = 'compatible';
+      transportControl.onchange();
+      status(`${message} Switched to Compatible upload speed. Reconnect and send again.`, true);
+    } else status(message, true);
   } finally {
     finishTransfer();
     streaming = sending = false;

@@ -4,6 +4,34 @@ const notifyId = '0000fa03-0000-1000-8000-00805f9b34fb';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const WINDOW_SIZE = 12 * 1024;
 export const uploadChunkSizes = { compatible: 20, fast: 244 };
+const connectionOwners = new WeakMap();
+
+function invalidateLink(link) {
+  link.failed = true;
+  if (!link.owner || connectionOwners.get(link.device.gatt) === link.owner) link.device.gatt.disconnect();
+}
+
+// Disconnect a stalled native operation before allowing the next transfer.
+async function gattOperation(link, label, operation) {
+  if (link.failed || !link.device.gatt.connected || (link.owner && connectionOwners.get(link.device.gatt) !== link.owner)) {
+    throw new Error(`${label}: the sign is disconnected. Reconnect before sending again.`);
+  }
+  let timer;
+  let disconnected;
+  try {
+    const interrupted = new Promise((_, reject) => {
+      disconnected = () => reject(new Error('The sign disconnected.'));
+      link.device.addEventListener('gattserverdisconnected', disconnected, { once: true });
+      timer = setTimeout(() => reject(new Error('Bluetooth stopped responding for 12 seconds. Reconnect before sending again.')), 12_000);
+    });
+    return await Promise.race([operation(), interrupted]);
+  } catch (error) {
+    throw new Error(`${label}: ${error.message}`, { cause: error });
+  } finally {
+    clearTimeout(timer);
+    link.device.removeEventListener('gattserverdisconnected', disconnected);
+  }
+}
 
 export function rankDiscoveredDevices(devices) {
   return devices.map(({ deviceId, deviceName }) => {
@@ -45,41 +73,64 @@ export async function connectSign(onDisconnect, onSelected, onStage = () => {}) 
   });
   onSelected();
 
+  const owner = {};
+  connectionOwners.set(device.gatt, owner);
+  let cancelled = false;
   let stage;
   let timer;
+  const checkActive = () => {
+    if (cancelled || connectionOwners.get(device.gatt) !== owner) {
+      // A late connect must not disconnect a newer connection to the same sign.
+      if (connectionOwners.get(device.gatt) === owner) device.gatt.disconnect();
+      throw new Error('Connection setup was cancelled.');
+    }
+  };
   const open = async () => {
+    checkActive();
     stage = 'Open Bluetooth link';
     onStage(stage);
     const server = await device.gatt.connect();
+    checkActive();
     stage = 'Find LED panel service';
     onStage(stage);
     const service = await server.getPrimaryService(serviceId);
+    checkActive();
     stage = 'Find LED write characteristic';
     onStage(stage);
     const writer = await service.getCharacteristic(writeId);
-    if (!device.gatt.connected) throw new Error('The sign disconnected during setup.');
+    checkActive();
+    if (!device.gatt.connected) throw new DOMException('The sign disconnected during setup.', 'NetworkError');
     if (!writer.properties.write && !writer.properties.writeWithoutResponse) {
       throw new Error('The panel characteristic does not allow writes.');
     }
-    return { device, service, writer };
+    return { device, service, writer, owner };
+  };
+  const openWithRetry = async () => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await open();
+      } catch (error) {
+        checkActive();
+        if (attempt >= 3 || error.name !== 'NetworkError') throw error;
+        device.gatt.disconnect();
+        onStage(`Bluetooth setup interrupted; retrying ${attempt + 1}/3`);
+        await sleep(attempt * 750);
+      }
+    }
   };
   try {
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error('Timed out after 60 seconds. Complete any Bluetooth pairing prompt, then retry.')), 60_000);
     });
-    const connection = open();
-    const link = await Promise.race([connection, timeout]).catch(error => {
-      // A late GATT connection after a timeout must release the peripheral.
-      connection.then(() => device.gatt.disconnect(), () => device.gatt.disconnect());
-      throw error;
-    });
+    const link = await Promise.race([openWithRetry(), timeout]);
     device.addEventListener('gattserverdisconnected', onDisconnect, { once: true });
     return link;
   } catch (error) {
-    device.gatt.disconnect();
-    const hint = stage === 'Open Bluetooth link'
-      ? 'Close the phone app, power-cycle the sign, then retry.'
-      : 'Check that you selected the B.K. Light sign.';
+    cancelled = true;
+    if (connectionOwners.get(device.gatt) === owner) device.gatt.disconnect();
+    const hint = error.name === 'NotFoundError'
+      ? 'Check that you selected the B.K. Light sign.'
+      : 'Close other sign apps, power-cycle the sign, then retry.';
     throw new Error(`${stage}: ${error.message} ${hint}`, { cause: error });
   } finally {
     clearTimeout(timer);
@@ -87,34 +138,39 @@ export async function connectSign(onDisconnect, onSelected, onStage = () => {}) 
   }
 }
 
-async function writeChunks(writer, bytes, { live = false, chunkSize = uploadChunkSizes.compatible, onWrite = () => {} } = {}) {
+async function writeChunks(link, bytes, { live = false, chunkSize = uploadChunkSizes.compatible, onWrite = () => {}, trace = () => {} } = {}) {
+  const { writer } = link;
   const withResponse = writer.properties.write && (!live || !writer.properties.writeWithoutResponse);
+  trace(`Bluetooth writes: ${withResponse ? 'with response' : 'without response'}, up to ${chunkSize} bytes.`);
   // Chromium does not expose the negotiated MTU. Small upload writes also work on 23-byte links.
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
     const chunk = bytes.subarray(offset, offset + chunkSize);
-    if (withResponse) await writer.writeValueWithResponse(chunk);
-    else {
-      await writer.writeValueWithoutResponse(chunk);
-    }
+    const method = withResponse ? 'writeValueWithResponse' : 'writeValueWithoutResponse';
+    await gattOperation(link, `Write at byte ${offset}/${bytes.length}`, () => writer[method](chunk));
     onWrite(chunk.length);
     if (!withResponse) await sleep(live ? 9 : 8);
   }
 }
 
-export function sendLiveFrame(link, rgba) {
+export async function sendLiveFrame(link, rgba) {
   const packet = new Uint8Array(3081);
   packet.set([9, 12, 0, 0, 0, 0, 12, 0, 0]);
   for (let pixel = 0; pixel < 1024; pixel++) {
     packet.set(rgba.subarray(pixel * 4, pixel * 4 + 3), 9 + pixel * 3);
   }
-  return writeChunks(link.writer, packet, { live: true, chunkSize: 244 });
+  try {
+    await writeChunks(link, packet, { live: true, chunkSize: 244 });
+  } catch (error) {
+    invalidateLink(link);
+    throw error;
+  }
 }
 
 export async function uploadMedia(link, bytes, animated, {
   progress, trace = () => {}, onWrite = () => {}, transport = 'compatible'
 }) {
   const chunkSize = uploadChunkSizes[transport];
-  const notification = await link.service.getCharacteristic(notifyId);
+  let notification;
   let acknowledged = false;
   let completed = false;
   const receive = event => {
@@ -134,9 +190,11 @@ export async function uploadMedia(link, bytes, animated, {
     }
   }
 
-  notification.addEventListener('characteristicvaluechanged', receive);
   try {
-    await notification.startNotifications();
+    if (!chunkSize) throw new Error('Unknown Bluetooth upload speed.');
+    notification = await gattOperation(link, 'Find upload notification characteristic', () => link.service.getCharacteristic(notifyId));
+    notification.addEventListener('characteristicvaluechanged', receive);
+    await gattOperation(link, 'Enable upload notifications', () => notification.startNotifications());
     const windows = makeUploadWindows(bytes, animated);
     const total = windows.reduce((sum, packet) => sum + packet.length, 0);
     let written = 0;
@@ -145,8 +203,9 @@ export async function uploadMedia(link, bytes, animated, {
     for (const [index, packet] of windows.entries()) {
       acknowledged = false;
       trace(`Writing upload window ${index + 1}/${windows.length} (${packet.length} bytes).`);
-      await writeChunks(link.writer, packet, {
+      await writeChunks(link, packet, {
         chunkSize,
+        trace,
         onWrite: count => {
           written += count;
           onWrite(written, total);
@@ -156,8 +215,12 @@ export async function uploadMedia(link, bytes, animated, {
       progress(index + 1, windows.length);
     }
     await waitFor(() => completed);
+    await gattOperation(link, 'Disable upload notifications', () => notification.stopNotifications());
+  } catch (error) {
+    // Never replay a partially accepted packet: reset the connection and require a new upload.
+    invalidateLink(link);
+    throw error;
   } finally {
-    notification.removeEventListener('characteristicvaluechanged', receive);
-    if (link.device.gatt.connected) await notification.stopNotifications().catch(() => {});
+    notification?.removeEventListener('characteristicvaluechanged', receive);
   }
 }

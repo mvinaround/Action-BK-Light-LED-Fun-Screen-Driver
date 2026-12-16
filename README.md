@@ -16,14 +16,14 @@ Try **Scrolling text** or **Presets**, or open a local image or GIF under **Imag
 
 ## Bluetooth troubleshooting
 
-On Windows, complete the app's **Pair with your sign** dialog if it appears. The app handles pairing confirmation, matching codes, and PIN entry; use the PIN supplied with the sign rather than guessing one. Connection setup allows up to 60 seconds for pairing and service discovery. Cancelled or timed-out pairing prompts are cleared before another attempt. macOS continues to use its system pairing prompts.
+On Windows, complete the app's **Pair with your sign** dialog if it appears. The app handles pairing confirmation, matching codes, and PIN entry; use the PIN supplied with the sign rather than guessing one. Connection setup allows up to 60 seconds for pairing and service discovery, with up to three attempts after transient GATT network errors. Cancelled or timed-out pairing prompts are cleared before another attempt. macOS continues to use its system pairing prompts.
 
 - If the sign is missing, close the phone app, disconnect the sign from any other computer, and unplug and reconnect its USB power with the picker open. On macOS, check **System Settings → Privacy & Security → Bluetooth** for Pixel Sign Studio.
 - If the sign appears but connection fails, copy the exact status and save the **Debug console** log. The log shows whether discovery, opening the Bluetooth link, finding the panel service, or finding the write characteristic failed.
 
 If an uploaded animation only updates part of the panel, try **Presets → Panel test**. Standalone playback should cycle four horizontal color bands that cover all 16 rows. Uploads use full-size frames with a shared palette. If the panel struggles with faster animations, choose **Compatibility (up to 10 fps)** under **Upload timing**. This option lengthens short delays and keeps every frame.
 
-Under **Bluetooth upload speed**, choose **Fast** to send up to 244 bytes per write instead of 20. Both modes wait for the same sign acknowledgments. If Fast fails on your Bluetooth link, reconnect and choose **Compatible**. The progress bar shows the fraction of Bluetooth bytes written and then waits for the sign’s final confirmation. The status bar shows effective upload throughput. Sending the same animation again reuses its encoded media while it is still open.
+Under **Bluetooth upload speed**, choose **Fast** to send up to 244 bytes per write instead of 20. Both modes wait for the same sign acknowledgments. Compatible is the default and is recommended for unreliable Windows links. If a Fast transfer fails, the app saves **Compatible** as the upload speed for subsequent attempts. Transfer failures close the connection; reconnect and send again. Native transfer operations that stop responding for 12 seconds also close the link, rather than leaving it available for further sends. Partially accepted packets are never automatically replayed. The Debug console reports the write method and byte offset when a write fails. The progress bar shows the fraction of Bluetooth bytes written and then waits for the sign’s final confirmation. The status bar shows effective upload throughput. Sending the same animation again reuses its encoded media while it is still open.
 
 ## Composition studio
 
@@ -46,7 +46,7 @@ Supported inputs include `iResolution`, `iTime`, `iTimeDelta`, `iFrame`, `iFrame
 - **Frame rate** offers automatic timing or a 2–50 fps target. Standalone uploads match preview timing by default and report the encoded GIF rate. GIF timing has 10 ms precision, and the panel firmware determines actual playback. Live Bluetooth streaming targets up to 4 fps.
 - **Debug console** shows local, timestamped editor events, Bluetooth connection status, upload acknowledgments, and errors. Use **Save log** to export the current session log.
 
-Both send modes target 64 × 16 panels. Windows discovery, GATT connection, service discovery, and write-characteristic discovery were verified with a physical LED_BLE sign. Standalone upload, live streaming, and PIN-based pairing still require hardware verification.
+Both send modes target 64 × 16 panels. The packaged Windows app was checked with a physical LED_BLE sign: a 48-frame Compatible upload received final confirmation, live streaming sent frames at about 4 fps, and disconnect/reconnect succeeded. Fast uploads can intermittently fail on this Windows link. These checks do not establish long-term reliability across adapters or firmware. PIN-based pairing still requires hardware verification.
 
 ## Color rendering
 
